@@ -13,8 +13,10 @@ import asyncio
 import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -24,42 +26,45 @@ CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 PORT = 9446
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "demo_shots")
-PROFILE = os.path.join(os.environ.get("TEMP", HERE), "jm_demo_profile")
 
 LOG: list[dict] = []
 
 
 def launch():
-    if os.path.isdir(PROFILE):
-        subprocess.run(["cmd", "/c", "rmdir", "/s", "/q", PROFILE], capture_output=True)
-    os.makedirs(PROFILE, exist_ok=True)
-    proc = subprocess.Popen(
-        [
-            CHROME,
-            "--headless=new",
-            "--disable-gpu",
-            "--hide-scrollbars",
-            "--no-first-run",
-            "--no-default-browser-check",
-            f"--remote-debugging-port={PORT}",
-            f"--user-data-dir={PROFILE}",
-            "--window-size=1600,1000",
-            "about:blank",
-        ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    for _ in range(80):
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/list", timeout=1) as resp:
-                for t in json.load(resp):
-                    if t.get("type") == "page":
-                        return proc, t["webSocketDebuggerUrl"]
-        except Exception:
-            pass
-        time.sleep(0.15)
-    proc.kill()
-    raise RuntimeError("Chrome 调试端口没起来")
+    profile = tempfile.mkdtemp(prefix="jm_demo_profile_")
+    proc = None
+    try:
+        proc = subprocess.Popen(
+            [
+                CHROME,
+                "--headless=new",
+                "--disable-gpu",
+                "--hide-scrollbars",
+                "--no-first-run",
+                "--no-default-browser-check",
+                f"--remote-debugging-port={PORT}",
+                f"--user-data-dir={profile}",
+                "--window-size=1600,1000",
+                "about:blank",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        for _ in range(80):
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/list", timeout=1) as resp:
+                    for target in json.load(resp):
+                        if target.get("type") == "page":
+                            return proc, target["webSocketDebuggerUrl"], profile
+            except Exception:
+                pass
+            time.sleep(0.15)
+        raise RuntimeError("Chrome 调试端口没起来")
+    except BaseException:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+        shutil.rmtree(profile, ignore_errors=True)
+        raise
 
 
 class Session:
@@ -182,7 +187,7 @@ async def wait_for(s: Session, expr: str, timeout: float = 25.0) -> str:
 
 async def run(base: str):
     os.makedirs(OUT, exist_ok=True)
-    proc, ws_url = launch()
+    proc, ws_url, profile = launch()
     try:
         async with websockets.connect(ws_url, max_size=2**26) as ws:
             s = Session(ws)
@@ -316,6 +321,8 @@ async def run(base: str):
             LOG.append({"step": "console", "errors": errs})
     finally:
         proc.kill()
+        proc.wait()
+        shutil.rmtree(profile, ignore_errors=True)
         with open(os.path.join(OUT, "run_log.json"), "w", encoding="utf-8") as fh:
             json.dump(LOG, fh, ensure_ascii=False, indent=2)
 

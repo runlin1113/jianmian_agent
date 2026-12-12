@@ -205,10 +205,23 @@ errors = int(suite.get("errors", 0))
 skipped = int(suite.get("skipped", 0))
 duration = float(suite.get("time", 0))
 passed = total - failures - errors - skipped
+all_passed = total > 0 and failures == 0 and errors == 0 and skipped == 0
+pass_rate = f"{passed / total * 100:.1f}%" if total else "N/A"
 
 by_file: dict[str, list[dict]] = {}
 for c in cases:
     by_file.setdefault(c["file"], []).append(c)
+
+case_by_name = {c["name"]: c for c in cases}
+
+
+def case_status(name: str) -> str:
+    case = case_by_name.get(name)
+    if case is None:
+        return "未运行"
+    if case["skipped"]:
+        return "SKIP"
+    return "FAIL" if case["failed"] else "PASS"
 
 cov = json.load(open(COVERAGE, encoding="utf-8"))
 cov_totals = cov["totals"]
@@ -259,11 +272,16 @@ make_table(
         ["被测代码量", f"{cov_totals['num_statements']} 条可执行语句（后端 60 个 Python 文件）"],
         ["测试用例", f"{total} 个，分布于 5 个测试文件"],
         ["执行结果", f"通过 {passed}，失败 {failures + errors}，跳过 {skipped}"],
-        ["通过率", f"{passed / total * 100:.1f}%"],
+        ["通过率", pass_rate],
         ["语句覆盖率", f"{cov_totals['percent_covered_display']}%（{cov_totals['covered_lines']}/{cov_totals['num_statements']}）"],
         ["总耗时", f"{duration:.2f} 秒（单进程串行）"],
         ["执行方式", "python -m pytest --junitxml --cov=jianmian --cov-report=json"],
-        ["结论", "全部用例通过，无失败、无跳过；核心链路与安全边界达到验收要求"],
+        [
+            "结论",
+            "全部用例通过，无失败、无跳过；核心链路与安全用例达到验收要求"
+            if all_passed
+            else f"测试未全部通过：失败 {failures + errors}，跳过 {skipped}；请先处理失败项",
+        ],
     ],
     [3.4, 13.2],
     fs=9.5,
@@ -358,12 +376,26 @@ for fname in ["test_domain.py", "test_security.py", "test_api.py", "test_workflo
             len(items),
             sum(1 for i in items if not i["failed"] and not i["skipped"]),
             sum(1 for i in items if i["failed"]),
-            0,
+            sum(1 for i in items if i["skipped"]),
             f"{t:.2f}s",
-            "通过" if not any(i["failed"] for i in items) else "有失败",
+            "通过"
+            if not any(i["failed"] or i["skipped"] for i in items)
+            else "有失败"
+            if any(i["failed"] for i in items)
+            else "有跳过",
         ]
     )
-rows.append(["合计", total, passed, failures + errors, skipped, f"{duration:.2f}s", "全部通过"])
+rows.append(
+    [
+        "合计",
+        total,
+        passed,
+        failures + errors,
+        skipped,
+        f"{duration:.2f}s",
+        "通过" if all_passed else "未通过",
+    ]
+)
 make_table(
     ["测试文件", "用例数", "通过", "失败", "跳过", "耗时", "判定"],
     rows,
@@ -373,7 +405,7 @@ make_table(
 )
 
 para(
-    f"单用例平均耗时 {duration / total * 1000:.0f} 毫秒，最慢的是主链路用例"
+    f"单用例平均耗时 {duration / total * 1000 if total else 0:.0f} 毫秒，最慢的是主链路用例"
     "（含多次异步 run 轮询），其余均在百毫秒量级。整套测试"
     f"{duration:.0f} 秒跑完，可以放心挂进提交前检查。",
     after=8,
@@ -464,13 +496,13 @@ para(
 make_table(
     ["步骤", "操作", "关键断言", "结果"],
     [
-        ["1", "准备空白简历", "revision=0，骨架为 basic/summary 且字段全空", "PASS"],
-        ["2", "提交第一句话（含姓名/电话/邮箱/学校/项目）", "HTTP 202 返回 runId，请求不被模型阻塞", "PASS"],
-        ["3", "等智能体出结果", "状态停在 awaiting_user；提案 operations 非空；文档仍是 v0 未被偷改", "PASS"],
-        ["4", "整批采纳提案", "applied=True；revision 只 +1；模块补齐；硬事实全部落入文档", "PASS"],
-        ["5", "重复点一次「采纳」", "replayed=True；revision 仍为 1；模块数不变（幂等）", "PASS"],
-        ["6", "基于 v1 提第二轮「更专业，不要改数字」", "intent=edit；出提案；用篡改版本文档采纳被 409 拒绝", "PASS"],
-        ["7", "用正确 v1 采纳第二轮", "revision=2；措辞确有变化；手机号/邮箱/300 一个不少", "PASS"],
+        ["1", "准备空白简历", "revision=0，骨架为 basic/summary 且字段全空", case_status("test_tc001_one_sentence_to_resume")],
+        ["2", "提交第一句话（含姓名/电话/邮箱/学校/项目）", "HTTP 202 返回 runId，请求不被模型阻塞", case_status("test_tc001_one_sentence_to_resume")],
+        ["3", "等智能体出结果", "状态停在 awaiting_user；提案 operations 非空；文档仍是 v0 未被偷改", case_status("test_tc001_one_sentence_to_resume")],
+        ["4", "整批采纳提案", "applied=True；revision 只 +1；模块补齐；硬事实全部落入文档", case_status("test_tc001_one_sentence_to_resume")],
+        ["5", "重复点一次「采纳」", "replayed=True；revision 仍为 1；模块数不变（幂等）", case_status("test_tc001_one_sentence_to_resume")],
+        ["6", "基于 v1 提第二轮「更专业，不要改数字」", "intent=edit；出提案；用篡改版本文档采纳被 409 拒绝", case_status("test_tc001_one_sentence_to_resume")],
+        ["7", "用正确 v1 采纳第二轮", "revision=2；措辞确有变化；手机号/邮箱/300 一个不少", case_status("test_tc001_one_sentence_to_resume")],
     ],
     [1.2, 5.2, 8.2, 1.6],
     fs=9,
@@ -487,19 +519,20 @@ para(
 head("八、安全用例明细")
 
 sec_cases = [
-    ["会话签名", "test_session_roundtrip_and_tamper", "正常会话可解签；篡改后签名校验失败", "PASS"],
-    ["CSRF 绑定", "test_csrf_token_is_bound_to_session", "令牌与当前会话绑定，换会话即失效", "PASS"],
-    ["限流", "test_token_bucket_blocks_after_burst_then_refills", "突发后返回 429，令牌随时间恢复", "PASS"],
-    ["文件类型", "test_detect_kind_by_magic_bytes_not_extension", "按 magic bytes 判定，不看扩展名", "PASS"],
-    ["宏与旧版", "test_upload_rejects_legacy_doc_and_office_macros", "拒绝 .doc 与含宏的 Office 文件", "PASS"],
-    ["压缩炸弹", "test_upload_rejects_zip_slip_and_zip_bomb", "拦截路径穿越与高压缩比条目", "PASS"],
-    ["体积边界", "test_upload_rejects_oversize_and_empty", "超限与空文件均被拒", "PASS"],
-    ["文件名", "test_upload_sanitizes_filename", "危险字符被清洗，不落原样路径", "PASS"],
-    ["SSRF 拦截", "test_ssrf_blocks_private_and_non_http_targets", "内网、云元数据、非 http 协议全部拒绝", "PASS"],
-    ["SSRF 放行", "test_ssrf_allows_normal_public_url", "正常公网 URL 不被误杀", "PASS"],
-    ["脱敏", "test_redaction_hides_keys_phones_emails", "Key/手机号/邮箱在日志与事件中被打码", "PASS"],
-    ["字段脱敏", "test_redact_mapping_hides_secret_fields", "映射中标记为 secret 的字段不外泄", "PASS"],
+    ["会话签名", "test_session_roundtrip_and_tamper", "正常会话可解签；篡改后签名校验失败"],
+    ["CSRF 绑定", "test_csrf_token_is_bound_to_session", "令牌与当前会话绑定，换会话即失效"],
+    ["限流", "test_token_bucket_blocks_after_burst_then_refills", "突发后返回 429，令牌随时间恢复"],
+    ["文件类型", "test_detect_kind_by_magic_bytes_not_extension", "按 magic bytes 判定，不看扩展名"],
+    ["宏与旧版", "test_upload_rejects_legacy_doc_and_office_macros", "拒绝 .doc 与含宏的 Office 文件"],
+    ["压缩炸弹", "test_upload_rejects_zip_slip_and_zip_bomb", "拦截路径穿越与高压缩比条目"],
+    ["体积边界", "test_upload_rejects_oversize_and_empty", "超限与空文件均被拒"],
+    ["文件名", "test_upload_sanitizes_filename", "危险字符被清洗，不落原样路径"],
+    ["SSRF 拦截", "test_ssrf_blocks_private_and_non_http_targets", "内网、云元数据、非 http 协议全部拒绝"],
+    ["SSRF 放行", "test_ssrf_allows_normal_public_url", "正常公网 URL 不被误杀"],
+    ["脱敏", "test_redaction_hides_keys_phones_emails", "Key/手机号/邮箱在日志与事件中被打码"],
+    ["字段脱敏", "test_redact_mapping_hides_secret_fields", "映射中标记为 secret 的字段不外泄"],
 ]
+sec_cases = [row + [case_status(row[1])] for row in sec_cases]
 make_table(
     ["类别", "用例", "验证点", "结果"],
     sec_cases,
@@ -541,12 +574,16 @@ make_table(
 head("十、结论")
 
 para(
-    f"本轮共执行 {total} 个用例，全部通过，语句覆盖率 {cov_totals['percent_covered_display']}%，"
-    f"耗时约 {duration:.0f} 秒。三层结论：",
+    f"本轮共执行 {total} 个用例：通过 {passed}，失败 {failures + errors}，跳过 {skipped}；"
+    f"语句覆盖率 {cov_totals['percent_covered_display']}%，耗时约 {duration:.0f} 秒。三层结论：",
     after=4,
 )
-bullet("功能正确性：五类核心能力（对话构建、记忆、导入解析、岗位检索、模拟面试）均有接口级用例覆盖，主链路 7 步端到端通过。")
-bullet("安全边界：会话、CSRF、限流、上传、SSRF、脱敏六个面共 12 条专项用例全部通过，未发现可绕过路径。")
+bullet(
+    "功能正确性：五类核心能力（对话构建、记忆、导入解析、岗位检索、模拟面试）均有接口级用例覆盖，"
+    f"主链路状态：{case_status('test_tc001_one_sentence_to_resume')}。"
+)
+security_passed = sum(row[3] == "PASS" for row in sec_cases)
+bullet(f"安全边界：六个面共 {security_passed}/{len(sec_cases)} 条专项用例通过；详情见安全用例表。")
 bullet("可控性：提案不落地、整批原子应用、幂等重放、版本冲突 409、硬事实守恒，五项约束均有独立断言，任一退化都会让用例变红。")
 
 para(
@@ -567,7 +604,15 @@ idx = 0
 for fname in ["test_domain.py", "test_security.py", "test_api.py", "test_workflows.py", "test_case_tc001.py"]:
     for c in by_file.get(fname, []):
         idx += 1
-        app_rows.append([idx, c["name"], fname.replace("test_", "").replace(".py", ""), f"{c['time'] * 1000:.0f}", "PASS" if not c["failed"] else "FAIL"])
+        app_rows.append(
+            [
+                idx,
+                c["name"],
+                fname.replace("test_", "").replace(".py", ""),
+                f"{c['time'] * 1000:.0f}",
+                case_status(c["name"]),
+            ]
+        )
 make_table(
     ["#", "用例", "所属", "耗时(ms)", "结果"],
     app_rows,
