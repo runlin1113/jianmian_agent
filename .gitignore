@@ -34,6 +34,12 @@ _build/*.png
 _build/*.jpg
 _build/*.jpeg
 _build/*.pdf
+# 交互探针产物（截图 + results.json）：由 _build/probe_cases.py 随时重建
+_build/probe/
+
+# 覆盖率
+.coverage
+coverage.xml
 
 # 演示录制素材：由 _build/demo_capture.py 生成，可随时重建
 _build/demo_shots/
@@ -65,3 +71,4 @@ research/*/upstream/
 .vscode/
 .DS_Store
 Thumbs.db
+*.miora

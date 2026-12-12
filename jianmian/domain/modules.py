@@ -100,7 +100,9 @@ MODULE_SPECS: tuple[ModuleSpec, ...] = (
         slot="header",
         multiple=False,
         skippable=True,
-        fields=(FieldSpec("avatar", "个人肖像", kind="image", policy="asset", max_length=2_800_000),),
+        # 头像存 base64 进 localStorage（配额约 5MB），400K 字符 ≈ 300KB 图片，
+        # 留足余量给正文；前端上传时会先压到长边 512px 再写进来。
+        fields=(FieldSpec("avatar", "个人肖像", kind="image", policy="asset", max_length=400_000),),
     ),
     ModuleSpec(
         type="education",

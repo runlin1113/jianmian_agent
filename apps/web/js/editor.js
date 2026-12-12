@@ -191,12 +191,18 @@ export class Editor {
       input.addEventListener("change", async () => {
         const file = input.files?.[0];
         if (!file) return;
-        if (file.size > field.maxLength * 1024) {
-          toast("图片过大，请换一张更小的（头像上限约 2.7MB）", "warn");
+        if (!String(file.type || "").startsWith("image/")) {
+          toast("只支持图片文件", "warn");
           return;
         }
-        const dataUrl = await readAsDataURL(file);
-        this.store.updateField(module.id, field.name, dataUrl);
+        try {
+          // 先压到长边 512px 再落库：原图直存会把 localStorage 配额吃光，
+          // 之后所有保存都会静默失败——那是比画质更严重的问题。
+          const dataUrl = await compressImage(file, { maxChars: field.maxLength || 400000 });
+          this.store.updateField(module.id, field.name, dataUrl);
+        } catch (err) {
+          toast(err.message || "图片处理失败，请换一张", "warn");
+        }
       });
       wrap.append(input);
       return wrap;
@@ -241,4 +247,40 @@ function readAsDataURL(file) {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("这张图片无法解码，请换一张"));
+    img.src = src;
+  });
+}
+
+/**
+ * 把上传的图片压成可长期存进 localStorage 的 dataURL。
+ * 逐轮降边长与质量，直到落进 maxChars；仍超标就明确报错，不留到保存时才发现。
+ */
+async function compressImage(file, { maxEdge = 512, quality = 0.82, maxChars = 400000 } = {}) {
+  const raw = await readAsDataURL(file);
+  const img = await loadImage(raw);
+  let edge = maxEdge;
+  let q = quality;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const scale = Math.min(1, edge / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext("2d");
+    // 先铺白底：PNG 的透明区转 JPEG 会变黑，头像看起来像挖了个洞
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const out = canvas.toDataURL("image/jpeg", q);
+    if (out.length <= maxChars) return out;
+    edge = Math.max(160, Math.round(edge * 0.75));
+    q = Math.max(0.5, Number((q - 0.12).toFixed(2)));
+  }
+  throw new Error("图片压缩后仍然偏大，请换一张更小的图片");
 }

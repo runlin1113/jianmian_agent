@@ -420,6 +420,16 @@ export class Chat {
       list.append(el("label", { class: "op" }, [checkbox, diff]));
     });
     if (!ops.length) list.append(el("p", { class: "muted", text: "本次没有需要改动的内容。" }));
+    // 素材缺口要说出来：只给你一张"基本信息"的卡，却不说项目为什么没有，用户会以为系统漏了
+    const gaps = (proposal.warnings || []).filter((item) => item.kind === "material_gap");
+    if (gaps.length) {
+      list.append(
+        el("p", {
+          class: "muted",
+          text: "还缺：" + gaps.map((item) => item.detail).filter(Boolean).join("；"),
+        })
+      );
+    }
 
     const foot = el("div", { class: "msg-card-foot" });
     foot.append(

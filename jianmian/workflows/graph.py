@@ -35,7 +35,7 @@ from ..ports.search import SearchProvider
 from ..ports.store import PendingInterrupt
 from ..security.ids import opaque_id
 from .engine import END, PAUSE, GraphSpec
-from .intents import IntentResult, classify, default_field_for
+from .intents import IntentResult, classify, default_field_for, detect_hard_fact_rewrite
 from .state import AgentState
 from .tools import ALLOWED_BY_INTENT, ToolContext, ToolRegistry
 
@@ -175,6 +175,16 @@ class WorkflowNodes:
     async def classify(self, state: AgentState) -> str | None:
         self._emit(state, "step.started", {"step": "classify", "label": "识别意图与目标模块"})
         forced = state.extra.pop("forcedIntent", None)
+        # 硬事实越权先拦：这类请求不进入提案，避免"沉默不生效"被读成"系统答应了"
+        blocked = detect_hard_fact_rewrite(state.instruction)
+        if blocked and self._doc(state).modules:
+            state.extra["blockedHardFacts"] = blocked
+            self._emit(
+                state,
+                "step.completed",
+                {"step": "classify", "intent": "refuse", "blockedFields": blocked},
+            )
+            return "refuse_hard_fact"
         result = classify(state.instruction, self._doc(state), forced_intent=forced)
         state.intent = result.intent
         state.sub_intent = result.sub_intent
@@ -337,6 +347,10 @@ class WorkflowNodes:
             state.warnings.extend(
                 {"kind": "missing_info", "detail": c.get("question", "")} for c in clarifications if c.get("question")
             )
+        # 抽不到项目/技术栈时把"缺什么"说出来，别用空模块或编造的名字顶上。
+        # 用独立 kind：前端只在卡片上展示这类"素材缺口"，不把逐字段追问也堆上去。
+        for note in outcome.data.get("missing") or []:
+            state.warnings.append({"kind": "material_gap", "detail": str(note)})
         state.proposal = self._proposal(
             state,
             ops,
@@ -725,6 +739,22 @@ class WorkflowNodes:
                 proposal = proposal.model_copy(update={"operations": kept})
                 state.proposal = proposal
 
+    # ------------------------------------------------------------------
+    # 硬事实越权：明确拒绝，而不是"沉默地不生效"
+    # ------------------------------------------------------------------
+    async def refuse_hard_fact(self, state: AgentState) -> str | None:
+        fields = list(dict.fromkeys(state.extra.get("blockedHardFacts") or []))
+        label = "、".join(fields) if fields else "姓名、电话、邮箱、学校、时间"
+        text = (
+            f"{label}属于硬事实，只能由你在工作台直接编辑——我不会替你改，也不会替你编一个。"
+            "经历也一样：我不会凭空写你没做过的实习或项目。"
+            "如果确实做过，把公司、时间和你负责的部分告诉我，我把它整理成简历语言。"
+        )
+        self._emit(state, "text.delta", {"text": text})
+        state.message = text
+        state.warnings.append({"kind": "hard_fact_blocked", "detail": text})
+        return END
+
     async def finalize_proposal(self, state: AgentState) -> str | None:
         proposal = state.proposal
         if proposal is not None and proposal.operations:
@@ -816,6 +846,7 @@ def build_graph(deps: WorkflowDeps) -> GraphSpec:
             "memory_pending": nodes.memory_pending,
             "clarify_more": nodes.clarify_more,
             "interview_next": nodes.interview_next,
+            "refuse_hard_fact": nodes.refuse_hard_fact,
             # 收尾
             "guard_proposal": nodes.guard_proposal,
             "finalize_proposal": nodes.finalize_proposal,

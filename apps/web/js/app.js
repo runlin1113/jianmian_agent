@@ -54,12 +54,14 @@ async function boot() {
     config = await api.init();
     meta = await api.get("/api/meta/modules");
   } catch (err) {
-    document.querySelector(".main").innerHTML =
-      `<div style="padding:48px;font-family:sans-serif;line-height:1.9">
-        <h2 style="font-weight:600">连不上后端</h2>
-        <p>请确认服务已经启动（默认 http://127.0.0.1:8000），然后刷新页面。</p>
-        <p style="color:#8b8b8b">${err.message}</p>
-      </div>`;
+    // 用 DOM 节点而不是 innerHTML：err.message 里可能带服务端回显，不拼 HTML
+    document.querySelector(".main").replaceChildren(
+      el("div", { style: "padding:48px;line-height:1.9;max-width:560px" }, [
+        el("h2", { style: "font-weight:600", text: "连不上后端" }),
+        el("p", { text: "请确认服务已经启动（默认 http://127.0.0.1:8000），然后刷新页面。" }),
+        el("p", { style: "color:#8b8b8b", text: err.message }),
+      ])
+    );
     return;
   }
 

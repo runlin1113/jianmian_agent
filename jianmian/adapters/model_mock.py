@@ -88,16 +88,33 @@ _ACTION_WORDS = (
 #: 结果子句的引导词：紧跟动作子句时可一并带走
 _RESULT_WORDS = ("服务", "支持", "提升", "降低", "减少", "承载", "覆盖", "达到", "缩短", "增长", "节省")
 
+#: 缺席线索：出现这些词说明"其实没做过"，不能当成经历写进简历。
+#: 只做筛选、不做补写，所以宁可漏掉一句，也不能把否定句读成肯定事实。
+_ABSENCE_WORDS = (
+    "还没", "没有", "没做过", "未做过", "暂未", "暂无", "未曾", "从未", "未参与",
+    "零经验", "不会做", "不太会", "什么项目", "不知道", "不太懂", "不了解",
+    "没参与", "没接触",
+)
+
+#: 抽出来的"项目名"如果只是泛指/疑问词，等于没抽到
+_PLACEHOLDER_PROJECTS = frozenset(
+    {"什么项目", "这个项目", "那个项目", "某个项目", "一个项目", "项目", "项目经历", "哪项目"}
+)
+
 
 def pick_project_clauses(text: str) -> list[str]:
     """挑出"做了什么事"的子句，并带上紧随其后的结果子句。
 
     只做筛选，不做补写：每一句都能在材料里找到原话，
     所以既不会漏掉"做过 X"，也不会编出没写过的成果。
+    句子若带否定/缺席线索（"还没做过什么项目"），整句跳过——
+    把否定读成肯定，比漏掉一句更糟。
     """
     clauses = split_clauses(text)
     picked: list[str] = []
     for idx, clause in enumerate(clauses):
+        if any(word in clause for word in _ABSENCE_WORDS):
+            continue
         if not any(word in clause for word in _ACTION_WORDS):
             continue
         picked.append(clause)
@@ -108,12 +125,19 @@ def pick_project_clauses(text: str) -> list[str]:
 
 
 def _guess_project_name(text: str) -> str:
-    """从"做过 X / 实现了 X"里取项目名；取不到就返回空，交给调用方兜底。"""
+    """从"做过 X / 实现了 X"里取项目名；取不到就返回空，交给调用方兜底。
+
+    抽出"什么项目"这类泛指词时等同于没取到——项目名是要印在简历抬头上的，
+    一个疑问词当标题比留空更糟。
+    """
     hit = re.search(
         r"(?:做过|做了|开发了|实现了|搭建了|设计了|负责了?)\s*([\u4e00-\u9fa5A-Za-z0-9+#.]{2,18})",
         text or "",
     )
-    return hit.group(1).strip() if hit else ""
+    if not hit:
+        return ""
+    name = hit.group(1).strip()
+    return "" if name in _PLACEHOLDER_PROJECTS else name
 
 
 def detect_skills(text: str) -> list[str]:
@@ -220,10 +244,11 @@ def build_modules(materials: str, target_job: str) -> dict[str, Any]:
     tech = profile.get("skills", [])
     action_sents = pick_project_clauses(text)
     if action_sents:
+        # 项目名必须来自原文：抽不到就用首句原文截一段，绝不拼"XX相关项目"这种空名
         name = (
             profile.get("project")
             or _guess_project_name("；".join(action_sents))
-            or (f"{target_job}相关项目" if target_job else "项目经历")
+            or _short_title(action_sents[0])
         )
         desc = "；".join(action_sents[:4])
         modules.append(
@@ -231,7 +256,8 @@ def build_modules(materials: str, target_job: str) -> dict[str, Any]:
                 "type": "project",
                 "data": {
                     "proj_name": name,
-                    "role": _role_guess(text),
+                    # 角色只从项目描述里找：从"想投产品经理"里取"产品"会把求职意向写成项目角色
+                    "role": _role_guess("；".join(action_sents)),
                     "time": profile.get("time", ""),
                     "tech": "、".join(tech[:6]),
                     "desc": desc,
@@ -284,6 +310,18 @@ def build_modules(materials: str, target_job: str) -> dict[str, Any]:
         "needs_model": False,
         "profile": {k: v for k, v in profile.items()},
     }
+
+
+def _short_title(clause: str, limit: int = 14) -> str:
+    """把一句原文压成项目名：去掉动词前缀，截断到 limit 字。
+
+    只在抽不到专有名词时用，内容仍来自用户原话，不是生成的名字。
+    """
+    text = re.sub(r"^(?:我|本人)?(?:用[^，。；]{0,12})?(?:做过|做了|开发了|实现了|搭建了|设计了|负责了?)\s*", "", clause)
+    text = text.strip(" ，,、。；")
+    if not text:
+        return ""
+    return text[:limit]
 
 
 def _role_guess(text: str) -> str:

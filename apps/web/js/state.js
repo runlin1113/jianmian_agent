@@ -6,7 +6,7 @@
  * - 旧版 jianmian_studio_v1 会被迁移，密钥直接丢弃而不是复制。
  */
 
-import { normalizeData, uid } from "./util.js";
+import { normalizeData, toast, uid } from "./util.js";
 
 export const KEY_V2 = "jianmian_studio_v2";
 export const KEY_V1 = "jianmian_studio_v1";
@@ -42,6 +42,8 @@ export class Store {
     this.future = [];
     this.doc = this._load();
     this.warnings = [];
+    /** 本地写入失败的标记：只在首次失败时提示，避免每敲一个字就弹一次 */
+    this.saveFailed = false;
   }
 
   subscribe(fn) {
@@ -293,8 +295,17 @@ export class Store {
   _save() {
     try {
       localStorage.setItem(KEY_V2, JSON.stringify(this.doc));
+      this.saveFailed = false;
+      return true;
     } catch (err) {
-      this.warnings.push("本地保存失败（可能超出存储上限），请先导出 JSON 备份");
+      // 静默失败是最坏的失败：界面一切正常，简历其实一个字都没存进去
+      if (!this.saveFailed) {
+        this.saveFailed = true;
+        const detail = "本地保存失败（存储空间不足或被浏览器限制），请立刻用「导出 JSON 备份」保存一份";
+        this.warnings.push(detail);
+        toast(detail, "error");
+      }
+      return false;
     }
   }
 }
