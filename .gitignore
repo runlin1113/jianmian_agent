@@ -35,6 +35,13 @@ _build/*.jpg
 _build/*.jpeg
 _build/*.pdf
 
+# 演示录制素材：由 _build/demo_capture.py 生成，可随时重建
+_build/demo_shots/
+
+# 覆盖率明细（300KB+ 生成物）。需要时用以下命令重建：
+#   pytest --cov=jianmian --cov-report=json:_build/coverage.json
+_build/coverage.json
+
 # ------------------------------------------------------------
 # 从 docx 抽取的中间文本（源文件在仓库根目录）
 # ------------------------------------------------------------

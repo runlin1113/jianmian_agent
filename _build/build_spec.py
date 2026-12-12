@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 """生成《简面智能体·模块功能规格说明书 v0.1》"""
+import os
+
 from docx import Document
 from docx.shared import Pt, RGBColor, Cm
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml.ns import qn
 
-OUT = r"D:/凌润林/大三上学期/python/python期末大作业/简面智能体模块功能规格说明书 v0.1.docx"
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(os.path.dirname(HERE), "简面智能体模块功能规格说明书 v0.1.docx")
 
 doc = Document()
 

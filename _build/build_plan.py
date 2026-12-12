@@ -70,6 +70,14 @@ def para(text, italic=False, color=None, size=10.5, after=4):
     return p
 
 
+def head(text, size=11.5):
+    """一级小节标题：只创建一次段落，避免正文里出现重复标题。"""
+    p = para(text, color=ACC, size=size, after=6)
+    p.runs[0].bold = True
+    set_cjk(p.runs[0], "黑体")
+    return p
+
+
 def make_table(headers, rows, widths, head_bg=HEADBG, alt=ALTBG, fs=9.5):
     tbl = doc.add_table(rows=1, cols=len(headers))
     tbl.style = "Table Grid"
@@ -110,8 +118,7 @@ para("目标：14 天内完成“简面”从简历工具到简历智能体的�
      italic=True, color=SUB, after=8)
 
 # ---------------- 角色定义 ----------------
-para("一、角色与分工说明", color=ACC, size=11.5).runs[0].bold = True
-set_cjk(para("一、角色与分工说明", color=ACC, size=11.5).runs[0], "黑体") if False else None
+head("一、角色与分工说明")
 para("下表按“角色”划分。若为单人开发，所有角色由你按阶段切换；若组队，可据角色直接指派负责人。",
      after=4)
 
@@ -130,8 +137,7 @@ make_table(
 doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
 # ---------------- 任务表（核心） ----------------
-para("二、任务分解与输入输出（按天排期）", color=ACC, size=11.5).runs[0].bold = True
-set_cjk(para("二、任务分解与输入输出（按天排期）", color=ACC, size=11.5).runs[0], "黑体")
+head("二、任务分解与输入输出（按天排期）")
 
 headers = ["#", "任务", "角色", "输入", "输出", "工期"]
 rows = [
@@ -177,8 +183,7 @@ make_table(headers, rows, [0.8, 3.4, 1.8, 4.0, 4.4, 1.6], fs=8.8)
 doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
 # ---------------- 周视图 ----------------
-para("三、两周节奏总览", color=ACC, size=11.5).runs[0].bold = True
-set_cjk(para("三、两周节奏总览", color=ACC, size=11.5).runs[0], "黑体")
+head("三、两周节奏总览")
 
 make_table(
     ["周次", "重心", "关键里程碑（截止）", "风险缓冲"],
