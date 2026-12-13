@@ -134,11 +134,14 @@ async function boot() {
 
   imports = new Imports({
     api,
+    config,
     store,
     specs,
     els: {
       dropzone: $("#dropzone"),
       fileInput: $("#fileInput"),
+      limit: $("#importLimit"),
+      error: $("#importError"),
       meta: $("#importMeta"),
       candidates: $("#importCandidates"),
       actions: $("#importActions"),

@@ -367,6 +367,26 @@ def build_registry(settings: Settings) -> ToolRegistry:
         if not fspec.ai_editable:
             raise errors.fact_protected(module.id, args.field, "该字段属于硬事实")
         before = module.data.get(args.field, "")
+        if not str(before).strip():
+            # 空字段没有可润色的对象：以前照样送给模型，模型当然回空，
+            # 于是用户看到「模型返回了空文本」——把「这段是空的」说成「模型坏了」。
+            # 硬事实字段（学校名等）不可改写，也要在这里说清楚，别让人反复试。
+            label = fspec.label
+            protected = [
+                f.label for f in spec.fields if not f.ai_editable and module.data.get(f.name)
+            ]
+            raise errors.DomainError(
+                "empty_field",
+                f"「{spec.zh} · {label}」还没有内容，先写一句再让我改。"
+                + (f"这段里的「{'、'.join(protected[:2])}」属于硬事实，不能改写。" if protected else ""),
+                status=409,
+                details={
+                    "moduleId": module.id,
+                    "field": args.field,
+                    "moduleType": module.type,
+                    "editableFields": [f.name for f in spec.fields if f.ai_editable],
+                },
+            )
         payload = await _model_generate(
             ctx,
             "rewrite_field",

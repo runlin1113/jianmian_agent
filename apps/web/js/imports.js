@@ -4,14 +4,35 @@
 import { el, toast } from "./util.js";
 
 export class Imports {
-  constructor({ api, store, specs, els }) {
+  constructor({ api, config, store, specs, els }) {
     this.api = api;
+    this.config = config || {};
     this.store = store;
     this.specs = specs;
     this.els = els;
     this.draft = null;
     this.checked = new Set();
     this.bind();
+    this.renderLimit();
+  }
+
+  /** 页数上限以服务端配置为准，别把数字写死在界面上 */
+  renderLimit() {
+    if (!this.els.limit) return;
+    const pages = this.config.maxPdfPages;
+    const mb = Math.round((this.config.maxUploadBytes || 0) / (1024 * 1024));
+    const parts = [];
+    if (mb) parts.push(`上限 ${mb} MB`);
+    if (pages) parts.push(`PDF 最多 ${pages} 页`);
+    parts.push("扫描件（图片型 PDF）抽不出文字，会提示你直接粘贴");
+    this.els.limit.textContent = parts.join("，");
+  }
+
+  /** 解析失败的原因留在弹窗里，别只闪一下 toast */
+  showError(message) {
+    if (!this.els.error) return;
+    this.els.error.textContent = message || "";
+    this.els.error.hidden = !message;
   }
 
   bind() {
@@ -47,6 +68,7 @@ export class Imports {
       return;
     }
     this.els.dropzone.classList.add("is-busy");
+    this.showError("");
     try {
       const draft = await this.api.upload("/api/imports", file);
       this.draft = draft;
@@ -54,7 +76,13 @@ export class Imports {
       this.render(draft);
       if (draft.meta?.needsOcr) toast("这份文件文字很少，可能是扫描件，请逐条核对", "warn");
     } catch (err) {
-      toast(err.message, "error");
+      // 后端已经把原因写进 message，warnings 里可能还有引擎细节；
+      // 只显示一句「导入失败」会让用户不知道该裁剪、解密还是粘贴。
+      const message = err?.message || "导入失败";
+      const extra = (err?.details?.warnings || []).find((w) => w && !message.includes(w));
+      const full = extra ? `${message}；${extra}` : message;
+      this.showError(full);
+      toast(full, "error");
     } finally {
       this.els.dropzone.classList.remove("is-busy");
     }
@@ -160,5 +188,6 @@ export class Imports {
     this.els.candidates.replaceChildren();
     this.els.meta.hidden = true;
     this.els.actions.hidden = true;
+    this.showError("");
   }
 }

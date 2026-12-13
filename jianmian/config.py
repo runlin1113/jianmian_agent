@@ -104,7 +104,7 @@ class Settings:
 
     # ---- 上传边界 ----
     max_upload_bytes: int = field(default_factory=lambda: _env_int("JIANMIAN_MAX_UPLOAD_BYTES", 10 * 1024 * 1024))
-    max_pdf_pages: int = field(default_factory=lambda: _env_int("JIANMIAN_MAX_PDF_PAGES", 20))
+    max_pdf_pages: int = field(default_factory=lambda: _env_int("JIANMIAN_MAX_PDF_PAGES", 40))
 
     # ---- 会话与限流 ----
     session_secret: str = field(

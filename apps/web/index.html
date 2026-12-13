@@ -313,8 +313,9 @@
     <label class="dropzone" id="dropzone">
       <input type="file" id="fileInput" accept=".pdf,.docx" hidden />
       <strong>点击选择或拖入 PDF / DOCX</strong>
-      <span>上限 10 MB，PDF 最多 20 页；扫描件会提示需要手动校对</span>
+      <span id="importLimit">上限 10 MB，PDF 最多 40 页；扫描件会提示需要手动校对</span>
     </label>
+    <p class="import-error" id="importError" hidden></p>
     <div class="meta-line" id="importMeta" hidden></div>
     <div class="candidate-list" id="importCandidates"></div>
     <div class="row-actions" id="importActions" hidden>

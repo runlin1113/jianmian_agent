@@ -66,6 +66,26 @@ class ImportDraft:
     meta: dict[str, Any]
 
 
+def parse_failure_message(result: ParseResult, max_pages: int) -> str:
+    """解析失败时把**真实原因**说出来。
+
+    以前不论页数超限、加密还是扫描件，统一回「没能解析出可用文本」，
+    用户不知道是该裁剪、解密还是粘贴文本，只能反复重试。
+    """
+    if result.encrypted:
+        return "PDF 加了密码，请先解除保护再上传"
+    if result.pageCount and result.pageCount > max_pages:
+        return (
+            f"PDF 共 {result.pageCount} 页，超过 {max_pages} 页上限；"
+            "简历一般 1—2 页，请裁剪后再传"
+        )
+    if not result.blocks:
+        if result.needsOcr:
+            return "这份 PDF 抽不出可复制的文字（多半是扫描件或图片），请把文本粘贴到对话框"
+        return "这份文件没能解析出可用文本"
+    return "这份文件没能解析出可用文本"
+
+
 class ImportService:
     def __init__(self, container: AppContainer) -> None:
         self.container = container
@@ -97,7 +117,7 @@ class ImportService:
         if not result.ok:
             raise errors.DomainError(
                 "parse_failed",
-                "这份文件没能解析出可用文本" + ("（可能是扫描件）" if result.needsOcr else ""),
+                parse_failure_message(result, self.settings.max_pdf_pages),
                 status=422,
                 details={"engine": result.engine, "warnings": result.warnings[:5]},
             )

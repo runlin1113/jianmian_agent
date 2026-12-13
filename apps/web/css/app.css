@@ -921,6 +921,17 @@ input[type="checkbox"] { accent-color: var(--ink); width: 14px; height: 14px; cu
   animation: fade 0.14s ease-out;
 }
 .modal[hidden] { display: none; }
+/* 导入失败的原因留在弹窗里：只闪一下 toast，用户回头就不知道刚才报了什么 */
+.import-error {
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  border: 1px solid #f1cccc;
+  border-radius: 9px;
+  background: #fdf4f4;
+  color: #a33027;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 .modal-card {
   width: min(560px, 100%);

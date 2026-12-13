@@ -243,3 +243,19 @@ def test_typing_a_key_immediately_pins_the_provider():
     assert start != -1, "找不到 Key 输入框的事件绑定"
     block = text[start : start + 600]
     assert "sync()" in block, "填 Key 后要调用 sync() 重算 pinned 与标签"
+
+
+# ---------------------------------------------------------------- 导入失败提示
+def test_import_failure_reason_is_shown_in_the_modal():
+    """解析失败不能只闪一下 toast，也不该把页数上限写死在界面上。"""
+    web = CHAT_JS.parent
+    index = (web.parent / "index.html").read_text(encoding="utf-8")
+    assert 'id="importError"' in index, "导入弹窗里要有一块常驻的错误说明"
+    assert "20 页" not in index, "页数上限已改成配置项，文案不能再写死"
+
+    app_js = (web / "app.js").read_text(encoding="utf-8")
+    assert "importError" in app_js, "app.js 要把错误节点交给 Imports"
+
+    imports_js = (web / "imports.js").read_text(encoding="utf-8")
+    assert "this.config.maxPdfPages" in imports_js, "页数上限应来自服务端配置"
+    assert "showError" in imports_js, "失败原因要留在弹窗里"
