@@ -542,8 +542,10 @@ def follow_up(question: str, answer: str) -> dict[str, Any]:
         return score
 
     best = max(clauses, key=weight)  # max 取首个最大值，结果稳定
+    # 引用按 18 字截断时补省略号：硬切到「…重复逻辑合」这种半截字，读起来像没听懂
+    quote = best if len(best) <= 18 else best[:18].rstrip("，,、 ") + "…"
     # 只追问，不提示该怎么答（不告诉对方要用什么结构、给什么指标）
-    return {"question": f"你提到「{best[:18]}」，具体是怎么做的？"}
+    return {"question": f"你提到「{quote}」，具体是怎么做的？"}
 
 
 #: 离线模式下的话题化提问：每个主题问到不同的点上，避免整场都是同一句
