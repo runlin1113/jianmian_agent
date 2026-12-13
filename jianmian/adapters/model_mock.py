@@ -516,12 +516,77 @@ def map_blocks(blocks: str) -> dict[str, Any]:
     return {"modules": out_modules, "unmapped": unmapped, "confidence": 0.7}
 
 
+#: 追问专用（不要和 pick_project_clauses 用的 _ACTION_WORDS 混名，会互相覆盖）
+_FOLLOWUP_CLAUSE_SPLIT = re.compile(r"[。；;！!？?，,\n]+")
+_FOLLOWUP_ACTION_WORDS = ("我", "负责", "用", "加", "改", "做", "实现", "排查", "上线", "结果", "把", "写了")
+
+
 def follow_up(question: str, answer: str) -> dict[str, Any]:
+    """沿着回答里的**完整小句**追问。
+
+    早先按 2—6 字切词，会切出「我用」「因为要防止超」这种半截话，
+    面试官说出来像没听懂人话。改成挑信息量最大的小句整句引用。
+    """
     text = _clean(answer)
-    keywords = re.findall(r"[\u4e00-\u9fa5]{2,6}", text)
-    stop = {"我们", "这个", "然后", "就是", "因为", "所以", "可以", "没有", "其实", "当时", "之后", "问题"}
-    picked = next((k for k in keywords if k not in stop), "你负责的部分")
-    return {"question": f"你提到「{picked}」，具体是怎么做的？结果用什么指标衡量？"}
+    clauses = [part.strip(" ，,、\t") for part in _FOLLOWUP_CLAUSE_SPLIT.split(text)]
+    clauses = [part for part in clauses if len(part) >= 6]
+    if not clauses:
+        return {"question": "这一点能再具体讲讲吗？"}
+
+    def weight(clause: str) -> int:
+        score = 0
+        if any(ch.isdigit() for ch in clause):
+            score += 3
+        if any(word in clause for word in _FOLLOWUP_ACTION_WORDS):
+            score += 2
+        return score
+
+    best = max(clauses, key=weight)  # max 取首个最大值，结果稳定
+    # 只追问，不提示该怎么答（不告诉对方要用什么结构、给什么指标）
+    return {"question": f"你提到「{best[:18]}」，具体是怎么做的？"}
+
+
+#: 离线模式下的话题化提问：每个主题问到不同的点上，避免整场都是同一句
+_INTERVIEW_TOPICS: tuple[tuple[str, str], ...] = (
+    ("自我介绍", "先做个自我介绍吧：你投的是{company}{role}，最想让我记住的是哪一段经历？"),
+    ("项目深挖", "简历里写到「{span}」，这一段里你具体负责哪部分？"),
+    ("技术取舍", "「{span}」里你做过哪些技术选择？当时为什么这样定？"),
+    ("问题排查", "讲一次你在「{span}」里排查最久的问题，你是怎么一步步定位的？"),
+    ("协作沟通", "「{span}」里你和别人的分工是怎么定的？"),
+    ("学习能力", "「{span}」用到的东西，你是怎么学会的？"),
+    ("岗位理解", "你理解{role}这个岗位每天要解决什么问题？"),
+    ("压力追问", "如果{company}这个岗位的关键指标突然掉了，你会先看什么？"),
+)
+
+
+def interview_question(
+    topic: str,
+    spans: str,
+    *,
+    company: str = "",
+    role: str = "",
+    highlights: str = "",
+) -> dict[str, Any]:
+    sentences = split_sentences(spans) if spans else []
+    span = (sentences[0] if sentences else "")[:40]
+    company_text = f"{company}的" if company else "这个"
+    role_text = role or "这个岗位"
+    # 候选人自己写的"想让人记住的点"，面试官当然会先验证它
+    stated = next((h.strip() for h in (highlights or "").split("、") if h.strip()), "")
+    if topic == "项目深挖" and stated:
+        return {"question": f"你写自己「{stated[:36]}」，这件事具体是怎么发生的？", "resumeRefs": []}
+    for name, template in _INTERVIEW_TOPICS:
+        if name != topic:
+            continue
+        if "{span}" in template and not span:
+            return {"question": f"围绕「{topic}」，讲讲你最有代表性的一段经历。", "resumeRefs": []}
+        return {
+            "question": template.format(span=span, company=company_text, role=role_text),
+            "resumeRefs": [],
+        }
+    if span:
+        return {"question": f"围绕「{topic}」，简历里写到「{span}」，你具体做了什么？", "resumeRefs": []}
+    return {"question": f"围绕「{topic}」，讲讲你最有代表性的一段经历。", "resumeRefs": []}
 
 
 class MockModelProvider(ModelProvider):
@@ -564,15 +629,13 @@ class MockModelProvider(ModelProvider):
             elif task == "match_advice":
                 structured = {"advice": inputs.get("advice", [])}
             elif task == "interview_question":
-                topic = str(inputs.get("topic", "项目深挖"))
-                spans = str(inputs.get("resume_spans", ""))
-                first = split_sentences(spans)[0] if spans else ""
-                question = (
-                    f"你在简历里写到「{first[:40]}」，能展开讲讲你具体负责哪一部分吗？"
-                    if first
-                    else f"围绕「{topic}」，讲讲你最有代表性的一段经历。"
+                structured = interview_question(
+                    str(inputs.get("topic", "项目深挖")),
+                    str(inputs.get("resume_spans", "")),
+                    company=str(inputs.get("company", "")),
+                    role=str(inputs.get("role", "")),
+                    highlights=str(inputs.get("highlights", "")),
                 )
-                structured = {"question": question, "resumeRefs": []}
             elif task == "interview_followup":
                 structured = follow_up(str(inputs.get("question", "")), str(inputs.get("answer", "")))
             elif task == "memory_extract":

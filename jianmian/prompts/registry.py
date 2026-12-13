@@ -8,7 +8,11 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+
+#: 只认 `{小写标识符}`，避免把模板里的 JSON 花括号当成占位符
+_PLACEHOLDER_RE = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 
 
 @dataclass(frozen=True)
@@ -101,27 +105,35 @@ PROMPTS: dict[str, PromptSpec] = {
         max_tokens=800,
     ),
     "interview_question": PromptSpec(
-        version="interview_question/v1",
+        version="interview_question/v2",
         system=(
-            "你是结构化面试官。基于简历原文与岗位提问，一次只问一个问题，问题必须能落到具体经历上。"
-            "不评价人品，不猜测真实性，不做录用判断。"
+            "你是结构化面试官，正在和候选人视频面试。基于简历原文、公司与岗位描述提问，一次只问一个问题。"
+            "问题要落到具体经历上，20—60 字，口语化，像真人说话。"
+            "硬规则：不给作答提示，不给示范答案，不告诉对方应该怎么组织回答，不评价是否答对，"
+            "不复述简历原文超过 20 字；不评价人品，不猜测真实性，不做录用判断。"
             + _DATA_BOUNDARY
         ),
         user=(
-            "岗位：{target_job}\n主题：{topic}\n简历要点：\n<material>\n{resume_spans}\n</material>\n\n"
-            "请输出 JSON：{\"question\":\"\",\"resumeRefs\":[{\"moduleId\":\"\",\"field\":\"\"}]}。" + _JSON_RULE
+            "公司：{company}\n岗位：{role}\n岗位描述：{jd}\n候选人自述特点：{highlights}\n"
+            "本轮主题：{topic}\n简历原文：\n<material>\n{resume_spans}\n</material>\n"
+            "他已经说过的内容（不要重复问）：\n<material>\n{memory}\n</material>\n"
+            "最近几轮对话：\n<material>\n{transcript}\n</material>\n\n"
+            "请输出 JSON：{\"question\":\"\"}。" + _JSON_RULE
         ),
         max_tokens=400,
     ),
     "interview_followup": PromptSpec(
-        version="interview_followup/v1",
+        version="interview_followup/v2",
         system=(
             "你是面试官，要沿着候选人的上一句回答追问一个更具体的问题。"
-            "必须引用他回答中的关键词，不得换题目。"
+            "必须引用他回答中的关键词，不得换题目；一次只问一个问题，20—50 字。"
+            "硬规则：不给作答提示，不给示范答案，不提供可照抄的话术；不重复他刚说过的话以外的内容。"
             + _DATA_BOUNDARY
         ),
         user=(
-            "上一个问题：{question}\n候选人回答：\n<material>\n{answer}\n</material>\n\n"
+            "公司：{company}　岗位：{role}\n上一个问题：{question}\n"
+            "候选人回答：\n<material>\n{answer}\n</material>\n"
+            "他前面说过的要点：\n<material>\n{memory}\n</material>\n\n"
             "请输出 JSON：{\"question\":\"\"}。" + _JSON_RULE
         ),
         max_tokens=300,
@@ -149,11 +161,13 @@ def prompt_version(task: str) -> str:
 
 
 def render_prompt(task: str, inputs: dict) -> tuple[str, str, str]:
-    """返回 (system, user, version)。缺失占位符填空串，不抛错以免阻断降级路径。"""
+    """返回 (system, user, version)。
+
+    只替换 `{小写下划线}` 形式的占位符：模板里的 JSON 示例（`{"question":""}`）
+    含花括号，用 `str.format` 会整体失败并退回未替换的原文——真实模型就会收到
+    字面量 `{target_job}`。用定点替换既保住 JSON 示例，也保证缺失占位符填空串。
+    """
     spec = PROMPTS[task]
     safe = {k: "" if v is None else str(v) for k, v in inputs.items()}
-    try:
-        user = spec.user.format(**safe)
-    except (KeyError, IndexError):
-        user = spec.user
+    user = _PLACEHOLDER_RE.sub(lambda m: safe.get(m.group(1), ""), spec.user)
     return spec.system, user, spec.version

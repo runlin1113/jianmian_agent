@@ -145,27 +145,109 @@
 
     <!-- 面试 -->
     <section class="view view-simple" data-page="interview">
-      <div class="simple-inner">
+      <div class="simple-inner iv-page">
         <header class="simple-head">
           <h2>模拟面试</h2>
-          <p>按主题逐轮追问，最多两轮追问后换主题。评分是规则基线加原文引用，不是「AI 打分」。</p>
+          <p>
+            先把这一场面试定清楚：用哪份简历、投哪家公司哪个岗位、JD 要什么、你想让人记住什么。
+            面试官只提问，<b>不会提示你怎么回答</b>；你说过的具体内容它会记住，并在后面几轮回引。
+          </p>
         </header>
-        <div class="field-row">
-          <label class="field">
-            <span>目标岗位</span>
-            <input id="ivJobInput" type="text" placeholder="例如 Python 后端开发" maxlength="80" />
-          </label>
-          <button class="agent-btn" id="ivStartBtn" type="button">开始面试</button>
-        </div>
-        <div class="meta-line" id="ivProgress" hidden></div>
-        <div class="iv-thread" id="ivThread"></div>
-        <div class="iv-answer" id="ivAnswerBox" hidden>
-          <textarea id="ivAnswer" rows="4" maxlength="4000" placeholder="用 STAR 说清：情境、你的动作、结果"></textarea>
-          <div class="row-actions">
-            <button class="agent-btn" id="ivSendBtn" type="button">提交回答</button>
-            <span class="muted" id="ivCounter"></span>
+
+        <!-- 1 · 面试准备 -->
+        <div class="iv-setup" id="ivSetup">
+          <div class="iv-card">
+            <div class="iv-card-head">
+              <b>面试素材 · 简历</b>
+              <span class="muted" id="ivResumeMeta">正在读取当前简历…</span>
+            </div>
+            <p class="iv-resume-preview" id="ivResumePreview"></p>
+            <div class="row-actions">
+              <button class="tool" id="ivUseLocalBtn" type="button">用当前简历</button>
+              <button class="tool" id="ivTogglePasteBtn" type="button">粘贴一份简历文本</button>
+            </div>
+            <label class="field" id="ivPasteWrap" hidden>
+              <span>粘贴简历（按原文用，不改写、不编造）</span>
+              <textarea id="ivResumeText" rows="5" maxlength="1200"
+                placeholder="把简历里的基本信息、项目、实习按行贴进来即可"></textarea>
+            </label>
+          </div>
+
+          <div class="iv-card">
+            <div class="iv-card-head">
+              <b>这一场面试的目标</b>
+              <span class="muted">填得越具体，问题越像真的那一场</span>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>公司</span>
+                <input id="ivCompany" type="text" maxlength="60" placeholder="例如 字节跳动" />
+              </label>
+              <label class="field">
+                <span>岗位</span>
+                <input id="ivRole" type="text" maxlength="60" placeholder="例如 后端开发（Python）" />
+              </label>
+            </div>
+            <label class="field">
+              <span>岗位描述 / JD</span>
+              <textarea id="ivJd" rows="4" maxlength="2000"
+                placeholder="贴岗位要求原文：技术栈、职责范围、加分项"></textarea>
+            </label>
+            <label class="field">
+              <span>我的特点（一行一条，最多 8 条）</span>
+              <textarea id="ivHighlights" rows="3" maxlength="600"
+                placeholder="例如：独自重构过 3 万行遗留代码&#10;例如：做过 200 人同时在线的选课系统"></textarea>
+            </label>
+          </div>
+
+          <div class="row-actions iv-actions">
+            <button class="tool" id="ivDeviceBtn" type="button">开启摄像头与麦克风</button>
+            <span class="muted" id="ivDeviceState">未开启 · 只用文字答题也能面试</span>
+            <span class="spacer"></span>
+            <button class="agent-btn" id="ivStartBtn" type="button">进入面试间</button>
           </div>
         </div>
+
+        <!-- 2 · 通话间 -->
+        <div class="iv-call" id="ivCall" hidden>
+          <div class="iv-call-bar">
+            <span class="iv-live"><i aria-hidden="true"></i>模拟视频面试</span>
+            <span class="muted" id="ivCallMeta"></span>
+            <span class="spacer"></span>
+            <button class="tool" id="ivLeaveBtn" type="button">结束面试</button>
+          </div>
+
+          <div class="iv-stage">
+            <div class="iv-interviewer">
+              <div class="iv-ava" aria-hidden="true">面</div>
+              <div class="iv-ava-name" id="ivAvaName">面试官</div>
+              <div class="iv-saying" id="ivSaying">正在准备第一个问题…</div>
+              <div class="iv-dots" id="ivDots" aria-hidden="true"><i></i><i></i><i></i></div>
+            </div>
+            <div class="iv-self" id="ivSelf">
+              <video id="ivVideo" autoplay muted playsinline hidden></video>
+              <div class="iv-self-off" id="ivSelfOff">摄像头未开启</div>
+              <div class="iv-mic" title="麦克风电平"><i id="ivLevel"></i></div>
+            </div>
+          </div>
+
+          <div class="iv-meta-strip">
+            <span id="ivProgress"></span>
+            <span class="iv-memory" id="ivMemory" hidden></span>
+          </div>
+
+          <div class="iv-thread" id="ivThread"></div>
+
+          <div class="iv-answer" id="ivAnswerBox" hidden>
+            <textarea id="ivAnswer" rows="4" maxlength="4000" placeholder="说你的回答，或直接打字"></textarea>
+            <div class="row-actions">
+              <button class="tool" id="ivVoiceBtn" type="button" hidden>开始语音输入</button>
+              <button class="agent-btn" id="ivSendBtn" type="button">提交回答</button>
+              <span class="muted" id="ivCounter"></span>
+            </div>
+          </div>
+        </div>
+
         <div class="result-block" id="ivReport"></div>
       </div>
     </section>

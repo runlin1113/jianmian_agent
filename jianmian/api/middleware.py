@@ -81,7 +81,7 @@ class SecurityHeadersMiddleware:
                         (b"x-content-type-options", b"nosniff"),
                         (b"x-frame-options", b"DENY"),
                         (b"referrer-policy", b"strict-origin-when-cross-origin"),
-                        (b"permissions-policy", b"geolocation=(), microphone=(), camera=()"),
+                        (b"permissions-policy", b"geolocation=(), microphone=(self), camera=(self)"),
                         (b"cross-origin-opener-policy", b"same-origin"),
                     ]
                 )
@@ -126,6 +126,7 @@ def build_csp(*, allow_inline_style: bool = True) -> str:
         f"style-src {style}; "
         "script-src 'self'; "
         "img-src 'self' data: blob:; "
+        "media-src 'self' blob: mediastream:; "
         "font-src 'self' data:; "
         "connect-src 'self'; "
         "object-src 'none'; "

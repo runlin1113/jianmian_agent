@@ -14,9 +14,10 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from ..application.runs import public_view
 from ..domain import errors
+from ..domain.interview import InterviewBrief
 from ..domain.model_providers import KEY_MAX_LEN, catalog
 from ..domain.modules import DENSITY_BUDGETS, MODULE_SPECS, TEMPLATES, THEMES, DEFAULT_APPEARANCE
-from ..domain.resume import new_document, validate_document
+from ..domain.resume import document_from_text, new_document, validate_document
 from ..security.net import UploadRejected
 from .guards import client_ip, session_id
 from .schemas import (
@@ -283,12 +284,28 @@ async def match_job(request: Request, payload: JobMatchIn) -> dict[str, Any]:
 @router.post("/interviews")
 async def start_interview(request: Request, payload: InterviewStartIn) -> dict[str, Any]:
     services = _services(request)
-    document = validate_document(payload.document)
+    role = (payload.role or payload.targetJob).strip()
+    brief = InterviewBrief(
+        company=payload.company,
+        role=role,
+        jd=payload.jd,
+        highlights=payload.highlights,
+    )
+    if payload.resumeText.strip():
+        # 粘贴文本：原样装进素材，不解析不猜字段
+        document = document_from_text(payload.resumeText, target_job=role)
+    elif payload.document:
+        document = validate_document(payload.document)
+    else:
+        raise errors.contract_error("面试需要一份简历：先接当前简历，或粘贴一段经历")
+    if not document.text_blocks():
+        raise errors.contract_error("简历还是空的：先写一段经历再来面试")
     byok_key, provider, model = _model_choice(request)
     session, question = await services.interviews.create(
         session_id(request),
         document=document,
-        target_job=payload.targetJob,
+        target_job=role,
+        brief=brief,
         topics=payload.topics,
         byok_key=byok_key,
         provider=provider,

@@ -8,11 +8,12 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import errors
 
@@ -33,11 +34,164 @@ TOPIC_BANK: tuple[dict[str, str], ...] = (
     {"id": "t-debug", "name": "问题排查", "seed": "讲一次你排查最久的问题，你的定位过程是什么？"},
     {"id": "t-collab", "name": "协作沟通", "seed": "讲一次你和他人意见不一致的经历，最后如何推进？"},
     {"id": "t-growth", "name": "学习能力", "seed": "最近半年你自学了什么？怎么验证学会了？"},
-    {"id": "t-career", "name": "岗位理解", "seed": "你理解这个岗位的核心职责是什么？"},
-    {"id": "t-risk", "name": "压力追问", "seed": "如果这个项目的关键指标没达成，你会先看什么？"},
+    {"id": "t-career", "name": "岗位理解", "seed": "你理解{role}的核心职责是什么？"},
+    {"id": "t-risk", "name": "压力追问", "seed": "如果{company}这个岗位的关键指标没达成，你会先看什么？"},
 )
 
 MAX_FOLLOW_UPS_PER_TOPIC = 2
+#: 单场面试最多沉淀多少条"记忆要点"，避免会话膨胀
+MAX_NOTES = 40
+
+# ---------------------------------------------------------------------------
+# 目标设定：公司 / 岗位 / JD / 我的特点
+# ---------------------------------------------------------------------------
+_STOP_UNITS = frozenset(
+    {
+        "我们", "你们", "他们", "负责", "要求", "岗位", "工作", "相关", "优先", "熟悉", "具备",
+        "能力", "经验", "以及", "或者", "能够", "公司", "团队", "任职", "职责", "加分", "以上",
+        "左右", "进行", "参与", "完成", "使用", "了解", "掌握", "良好", "一定", "其他", "根据",
+    }
+)
+_UNIT_RE = re.compile(r"[A-Za-z][A-Za-z0-9+#._\-]{1,24}|[\u4e00-\u9fff]{2,}")
+
+
+def keyword_units(text: str, *, limit: int = 24) -> list[str]:
+    """把岗位描述切成可核对的匹配单元：英文词原样保留，中文按二元组切。
+
+    不做分词模型，只为了"回答里有没有正面呼应岗位"这一件事：
+    二元组会让「后端开发」也能被「后端」命中，代价是噪声略高，但对打分够用。
+    """
+    units: list[str] = []
+    for token in _UNIT_RE.findall(text or ""):
+        if token in _STOP_UNITS:
+            continue
+        if token.isascii():
+            units.append(token.lower())
+        elif len(token) == 2:
+            units.append(token)
+        else:
+            units.extend(token[i : i + 2] for i in range(len(token) - 1))
+        if len(units) >= limit * 3:
+            break
+    seen: set[str] = set()
+    kept: list[str] = []
+    for unit in units:
+        # 二元组也会切出停用词（「经验优先」→「优先」），这里再筛一遍
+        if len(unit) < 2 or unit in seen or unit in _STOP_UNITS:
+            continue
+        seen.add(unit)
+        kept.append(unit)
+        if len(kept) >= limit:
+            break
+    return kept
+
+
+class InterviewBrief(BaseModel):
+    """面试目标：越具体，问题才越像这一场面试。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    company: str = Field(default="", max_length=60)
+    role: str = Field(default="", max_length=60)
+    jd: str = Field(default="", max_length=2000)
+    #: 我的特点 / 想让人记住的点，一条一句
+    highlights: list[str] = Field(default_factory=list, max_length=8)
+
+    @field_validator("company", "role", "jd")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return " ".join((v or "").split())
+
+    @field_validator("highlights")
+    @classmethod
+    def _clean_highlights(cls, v: list[str]) -> list[str]:
+        return [" ".join(h.split())[:80] for h in v if h and h.strip()][:8]
+
+    @property
+    def label(self) -> str:
+        parts = [p for p in (self.company, self.role) if p]
+        return " · ".join(parts)
+
+    def units(self) -> list[str]:
+        """用于"是否呼应岗位"的匹配单元；岗位名权重最高，其次 JD 与自述特点。"""
+        return keyword_units(" ".join([self.role, self.jd, *self.highlights]))
+
+
+class InterviewNote(BaseModel):
+    """面试过程中的"记忆要点"：候选人自己说过的、可复述的具体内容。
+
+    只用来让面试官前后呼应（"你刚才提到…"），不进入简历、不算能力事实。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    noteId: str
+    turnId: str
+    topicId: str
+    text: str = Field(max_length=160)
+    #: 证据 = 带数字/结果；经历 = 具体动作描述
+    kind: Literal["证据", "经历"] = "经历"
+
+
+_SENT_SPLIT = re.compile(r"[。！？!?；;\n]+")
+_EVIDENCE_WORDS = (
+    "负责", "优化", "实现", "解决", "上线", "提升", "降低", "重构", "设计",
+    "排查", "测试", "部署", "结果", "指标", "落地", "接入",
+)
+
+
+def extract_notes(turn: "InterviewTurn", *, limit: int = 3) -> list[InterviewNote]:
+    """从一轮回答里挑出可回引的要点。规则确定、可复现，不调用模型。"""
+    answer = (turn.answer or "").strip()
+    if len(answer) < 16:
+        return []
+    scored: list[tuple[int, str]] = []
+    for raw in _SENT_SPLIT.split(answer):
+        sentence = raw.strip(" ，,、\t")
+        if len(sentence) < 8:
+            continue
+        score = 0
+        has_number = any(ch.isdigit() for ch in sentence)
+        if has_number:
+            score += 3
+        if any(word in sentence for word in _EVIDENCE_WORDS):
+            score += 2
+        if "我" in sentence:
+            score += 1
+        if score <= 0:
+            continue
+        scored.append((score, sentence))
+    scored.sort(key=lambda item: -item[0])
+    notes: list[InterviewNote] = []
+    for index, (_, sentence) in enumerate(scored[:limit]):
+        notes.append(
+            InterviewNote(
+                noteId=f"n-{turn.turnId[-4:]}-{index}",
+                turnId=turn.turnId,
+                topicId=turn.topicId,
+                text=sentence[:160],
+                kind="证据" if any(ch.isdigit() for ch in sentence) else "经历",
+            )
+        )
+    return notes
+
+
+def needs_follow_up(turn: "InterviewTurn | None") -> bool:
+    """回答够不够具体：短得没信息，或者只有形容词没有数字/结果，就值得追一轮。
+
+    数字 + 结果的组合已经是"能落地的回答"，即使句子不长也直接换主题，
+    否则一场面试会耗在同一个项目上。
+    """
+    if turn is None:
+        return True
+    answer = (turn.answer or "").strip()
+    if len(answer) < 25:
+        return True
+    has_number = any(ch.isdigit() for ch in answer)
+    has_outcome = any(word in answer for word in ("结果", "上线", "提升", "降低", "所以", "最后", "因为"))
+    if has_number and has_outcome:
+        return False
+    return len(answer) < 60
 
 
 class InterviewTurn(BaseModel):
@@ -86,12 +240,14 @@ class InterviewSession(BaseModel):
     resumeId: str
     resumeRevision: int
     targetJob: str = ""
+    brief: InterviewBrief = Field(default_factory=InterviewBrief)
     state: InterviewState = "preparing"
     rubricVersion: str = RUBRIC_VERSION
     topicIds: list[str] = Field(default_factory=list)
     currentTopicIndex: int = 0
     followUps: int = 0
     turns: list[InterviewTurn] = Field(default_factory=list)
+    notes: list[InterviewNote] = Field(default_factory=list)
     createdAt: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     finishedAt: datetime | None = None
     report: InterviewReport | None = None
@@ -158,10 +314,12 @@ class InterviewSession(BaseModel):
         new.state = "probing"
         return new
 
-    def next_question_or_advance(self) -> "InterviewSession":
-        """决定继续追问还是进入下一主题。追问次数有上限。"""
+    def next_question_or_advance(self, *, follow_up: bool | None = None) -> "InterviewSession":
+        """决定继续追问还是进入下一主题。追问次数有上限，且只在回答不够具体时追问。"""
         new = self.model_copy(deep=True)
-        if new.followUps < MAX_FOLLOW_UPS_PER_TOPIC:
+        if follow_up is None:
+            follow_up = needs_follow_up(self.current_turn)
+        if follow_up and new.followUps < MAX_FOLLOW_UPS_PER_TOPIC:
             new.followUps += 1
             new.state = "questioning"
             return new
@@ -172,6 +330,28 @@ class InterviewSession(BaseModel):
             return new
         new.state = "questioning"
         return new
+
+    def remember(self, notes: list[InterviewNote]) -> "InterviewSession":
+        """把本轮要点并进会话记忆：按文本去重，只保留最近的 MAX_NOTES 条。"""
+        if not notes:
+            return self
+        new = self.model_copy(deep=True)
+        seen = {n.text for n in new.notes}
+        for note in notes:
+            if note.text in seen:
+                continue
+            seen.add(note.text)
+            new.notes.append(note)
+        if len(new.notes) > MAX_NOTES:
+            new.notes = new.notes[-MAX_NOTES:]
+        return new
+
+    def memory_digest(self, *, exclude_topic: str | None = None, limit: int = 4) -> str:
+        """给面试官看的上下文：候选人已经说过的具体内容，用来前后呼应、避免重复问。"""
+        picked = [n for n in self.notes if n.topicId != exclude_topic][-limit:]
+        if not picked:
+            picked = self.notes[-limit:]
+        return "\n".join(f"- {n.text}" for n in picked)
 
     def finish(self, report: InterviewReport) -> "InterviewSession":
         new = self.model_copy(deep=True)
@@ -258,21 +438,42 @@ def build_report(session: InterviewSession) -> InterviewReport:
         )
     )
 
-    # 岗位相关性：是否提到目标岗位关键词
-    job_keys = [k for k in (session.targetJob or "").replace("/", " ").split() if k]
+    # 岗位相关性：回答里有没有正面呼应岗位 / JD 的要求
+    units = session.brief.units()
+    if not units:
+        units = keyword_units(" ".join([session.targetJob or "", *session.brief.highlights]))
     relevant = [
-        t for t in answered if job_keys and any(k.lower() in t.answer.lower() for k in job_keys)
+        t for t in answered if units and any(unit in t.answer.lower() for unit in units)
     ]
+    hit_units = sorted({unit for unit in units if any(unit in t.answer.lower() for t in answered)})
+    job_label = session.brief.label or session.targetJob or "目标岗位"
     scores.append(
         _score(
             "relevance",
             min(5, 2 + len(relevant)),
-            f"{len(relevant)}/{len(answered)} 轮回答直接呼应「{session.targetJob or '目标岗位'}」",
-            "把项目结果翻译成岗位关心的业务指标",
+            f"{len(relevant)}/{len(answered)} 轮回答呼应「{job_label}」的要求，命中 {len(hit_units)} 个岗位关键词",
+            "把项目结果翻译成这个岗位关心的指标",
         )
     )
+    # JD 里提了、但整场没展开的点：只做提示，不断言候选人不会
+    if units:
+        # 先列具体的技术词（英文/长词），再列岗位名切出来的泛词，免得提示全是"后端、开发"
+        missed = sorted(
+            [unit for unit in units if unit not in hit_units],
+            key=lambda unit: (not unit.isascii(), -len(unit)),
+        )
+        if missed:
+            gaps.append("岗位描述里提到但本次没有展开：" + "、".join(missed[:3]))
 
     memory_candidates = [
+        {
+            "kind": "fact",
+            "text": n.text,
+            "sourceRef": f"interview:{session.id}:{n.turnId}",
+            "reason": "面试中你自己说过、且带具体动作或结果，确认后可写入长期档案",
+        }
+        for n in session.notes[:4]
+    ] or [
         {
             "kind": "fact",
             "text": t.answer[:120],

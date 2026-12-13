@@ -37,8 +37,17 @@ class JobMatchIn(BaseModel):
 class InterviewStartIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    document: dict[str, Any]
+    #: 浏览器里的当前简历；粘贴文本时可以为空
+    document: dict[str, Any] | None = None
     targetJob: str = Field(default="", max_length=80)
+    company: str = Field(default="", max_length=60)
+    role: str = Field(default="", max_length=60)
+    #: 岗位描述 / JD 摘录，用来决定追问方向
+    jd: str = Field(default="", max_length=2000)
+    #: 我的特点，一条一句
+    highlights: list[str] = Field(default_factory=list, max_length=8)
+    #: 粘贴的简历文本（没有本地简历时用它）
+    resumeText: str = Field(default="", max_length=1500)
     topics: list[str] | None = Field(default=None, max_length=8)
 
 

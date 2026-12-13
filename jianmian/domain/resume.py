@@ -309,6 +309,35 @@ def set_target_job(doc: ResumeDocument, target_job: str) -> ResumeDocument:
     return new
 
 
+def document_from_text(
+    text: str,
+    *,
+    target_job: str = "",
+    doc_id: str | None = None,
+) -> ResumeDocument:
+    """把一段纯文本简历原样装进文档，作为面试素材。
+
+    不做解析、不猜字段：粘贴进来的内容一律落到"自我评价"模块，
+    这样面试追问可以引用原文，而不会因为分段猜测把学历当项目。
+    """
+    cleaned = "\n".join(line.strip() for line in (text or "").replace("\r", "").split("\n") if line.strip())
+    if len(cleaned) < 10:
+        raise contract_error("简历文本太短，至少贴一段经历")
+    if len(cleaned) > 1200:
+        raise contract_error("简历文本过长（上限 1200 字），面试只需要关键经历")
+    doc = new_document()
+    doc.id = doc_id or doc.id
+    doc.modules = [
+        ResumeModule(id="m-basic", type="basic", data=empty_data("basic"), order=0),
+        ResumeModule(id="m-summary", type="summary", data={"eval": cleaned}, order=1),
+    ]
+    if target_job:
+        doc.targetJob = target_job[:80]
+        doc.modules[0].data["job"] = target_job[:40]
+    doc.revision = 1
+    return doc
+
+
 def validate_document(payload: dict[str, Any]) -> ResumeDocument:
     """边界校验器：前端载荷进入领域层前先过这里（含危险键检查）。"""
     if not isinstance(payload, dict):

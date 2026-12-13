@@ -157,13 +157,35 @@ async function boot() {
     api,
     store,
     els: {
-      jobInput: $("#ivJobInput"),
+      setup: $("#ivSetup"),
+      call: $("#ivCall"),
+      resumeMeta: $("#ivResumeMeta"),
+      resumePreview: $("#ivResumePreview"),
+      useLocalBtn: $("#ivUseLocalBtn"),
+      togglePasteBtn: $("#ivTogglePasteBtn"),
+      pasteWrap: $("#ivPasteWrap"),
+      resumeText: $("#ivResumeText"),
+      company: $("#ivCompany"),
+      role: $("#ivRole"),
+      jd: $("#ivJd"),
+      highlights: $("#ivHighlights"),
+      deviceBtn: $("#ivDeviceBtn"),
+      deviceState: $("#ivDeviceState"),
       startBtn: $("#ivStartBtn"),
-      thread: $("#ivThread"),
+      leaveBtn: $("#ivLeaveBtn"),
+      callMeta: $("#ivCallMeta"),
+      saying: $("#ivSaying"),
+      video: $("#ivVideo"),
+      selfOff: $("#ivSelfOff"),
+      level: $("#ivLevel"),
       progress: $("#ivProgress"),
+      memory: $("#ivMemory"),
+      thread: $("#ivThread"),
       answerBox: $("#ivAnswerBox"),
       answer: $("#ivAnswer"),
       sendBtn: $("#ivSendBtn"),
+      voiceBtn: $("#ivVoiceBtn"),
+      counter: $("#ivCounter"),
       report: $("#ivReport"),
     },
   });
@@ -221,7 +243,10 @@ function go(page) {
     setTimeout(() => chat.focus(), 80);
   }
   if (page === "research") $("#jobInput").value = store.doc.targetJob || "";
-  if (page === "interview") $("#ivJobInput").value = store.doc.targetJob || "";
+  if (page === "interview") {
+    const role = $("#ivRole");
+    if (role && !role.value) role.value = store.doc.targetJob || "";
+  }
 }
 
 // ------------------------------------------------------------------ 侧栏
