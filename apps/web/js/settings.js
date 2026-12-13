@@ -49,6 +49,10 @@ export function initSettings({ api, config, ui, saveUi, onLabel }) {
     const spec = current();
     const model = state.model || spec?.defaultModel || "";
     if (!spec) return "自带 Key（未选厂商）";
+    // 开开关但没填 Key：说清楚此刻并没用上，别让人以为在花自己的额度
+    if (!spec.keyless && !nodes.key.value.trim()) {
+      return `${spec.label} · 未填 Key，暂用服务端模型`;
+    }
     const prefix = spec.keyless ? "本地模型" : "自带 Key";
     return `${prefix} · ${spec.label}${model ? ` · ${model}` : ""}`;
   }
@@ -119,11 +123,17 @@ export function initSettings({ api, config, ui, saveUi, onLabel }) {
   function sync() {
     nodes.toggle.checked = state.enabled;
     nodes.fields.hidden = !state.enabled;
+    // 选了厂商但还没填 Key 时不把它「钉住」：
+    // 否则用户每发一句话都被 400 missing_key 打断，而他其实只是想先看看界面。
+    // 回落是显式的——上面的 label 会写「未填 Key，暂用服务端模型」。
+    const spec = current();
+    const keyReady = Boolean(nodes.key.value.trim()) || Boolean(spec?.keyless);
+    const active = state.enabled && Boolean(state.provider) && keyReady;
     api.setModelChoice({
       key: nodes.key.value,
-      provider: state.enabled ? state.provider : null,
-      model: state.enabled ? state.model : null,
-      pinned: state.enabled && Boolean(state.provider),
+      provider: active ? state.provider : null,
+      model: active ? state.model : null,
+      pinned: active,
     });
     refreshLabel();
   }
@@ -219,8 +229,16 @@ export function initSettings({ api, config, ui, saveUi, onLabel }) {
     sync();
   });
 
+  let hadKey = false;
   nodes.key.addEventListener("input", () => {
+    const has = Boolean(nodes.key.value.trim());
     api.setModelChoice({ key: nodes.key.value });
+    // 只在「有没有 Key」发生变化时重算 pin 与标签：
+    // 否则填完 Key 仍处于未 pin 状态，用户以为在用自家模型、其实走的是服务端。
+    if (has !== hadKey) {
+      hadKey = has;
+      sync();
+    }
     if (nodes.probeResult.dataset.kind === "err") {
       nodes.probeResult.textContent = "未测试";
       nodes.probeResult.dataset.kind = "";

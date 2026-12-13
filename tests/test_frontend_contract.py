@@ -180,3 +180,66 @@ def test_answer_text_is_still_accepted(client, csrf, sample_doc):
         headers=csrf,
     )
     assert decided.status_code == 200, decided.text
+
+
+# ---------------------------------------------------------------- 缓存与旧页面
+def test_legacy_client_that_still_sends_intent_is_not_rejected(client, csrf, sample_doc):
+    """浏览器缓存了旧 chat.js 时，页面还会多发一个 intent。
+
+    这种客户端我们没法强制升级，服务端必须容忍：忽略这个字段，
+    意图仍然从 pending.options 里取。
+    """
+    run_id = client.post(
+        "/api/runs",
+        json={"instruction": "我想当产品经理", "document": sample_doc, "targetJob": ""},
+        headers=csrf,
+    ).json()["runId"]
+    wait_run(client, run_id)
+    events = collect_events(client, run_id)
+    prompt = next(e["data"] for e in events if e["type"] == "clarification.required")
+    option = prompt["options"][0]
+
+    decided = client.post(
+        f"/api/runs/{run_id}/decisions",
+        # 旧前端原样发出的形状：带 intent
+        json={
+            "kind": "clarification",
+            "promptId": prompt["promptId"],
+            "optionValue": option["label"],
+            "intent": option["intent"],
+        },
+        headers=csrf,
+    )
+    assert decided.status_code == 200, decided.text
+    wait_run(client, run_id)
+    after = collect_events(client, run_id, after=events[-1]["seq"])
+    classified = [e["data"] for e in after if e.get("data", {}).get("step") == "classify"]
+    assert classified[-1]["intent"] == option["intent"]
+
+
+def test_static_assets_must_revalidate(client):
+    """静态资源不缓存：否则改完前端、刷新也还在跑旧 JS。"""
+    response = client.get("/js/chat.js")
+    assert response.status_code == 200
+    assert "no-cache" in response.headers.get("cache-control", "")
+    # ETag 仍在，命中时走 304，不会重复传正文
+    assert response.headers.get("etag")
+
+
+def test_settings_never_pins_a_provider_without_a_key():
+    """没填 Key 时不能把「用我自己的 Key」钉住，否则每句话都吃 400 missing_key。"""
+    text = (CHAT_JS.parent / "settings.js").read_text(encoding="utf-8")
+    assert "keyReady" in text, "应显式判断「这个厂商此刻是否真的有 Key」"
+    pinned = [line.strip() for line in text.splitlines() if "pinned:" in line]
+    assert pinned, "settings.js 里应当把 pinned 传给 setModelChoice"
+    # 第一处是 sync() 里的真实赋值，必须挂在 active（含 keyReady）上
+    assert pinned[0] == "pinned: active,", f"pinned 必须来自 active，实际是 {pinned[0]!r}"
+
+
+def test_typing_a_key_immediately_pins_the_provider():
+    """填完 Key 必须立刻生效：不能因为没重算 pin 而静默走服务端模型。"""
+    text = (CHAT_JS.parent / "settings.js").read_text(encoding="utf-8")
+    start = text.find('nodes.key.addEventListener("input"')
+    assert start != -1, "找不到 Key 输入框的事件绑定"
+    block = text[start : start + 600]
+    assert "sync()" in block, "填 Key 后要调用 sync() 重算 pinned 与标签"

@@ -587,8 +587,14 @@ export class Chat {
     this.setFlow(true);
     const message = error?.message || "处理失败";
     const code = error?.code ? `（${error.code}）` : "";
+    // 422 只回一句「请求参数不符合契约」等于什么都没说：
+    // 把后端指出的字段和原因摊开，否则用户和我都只能靠猜是哪个键写错了。
+    const issues = (error?.details?.issues || []).map(
+      (item) => `${item.path || "请求体"}：${item.reason || "不符合要求"}`
+    );
     const bubble = el("div", { class: "msg msg-error" }, [
       el("p", { text: message + code }),
+      ...issues.map((line) => el("p", { class: "muted", text: line })),
       error?.requestId ? el("p", { class: "muted", text: "请求号：" + error.requestId }) : null,
       error?.retryable ? el("p", { class: "muted", text: "这个错误可以重试。" }) : null,
     ]);

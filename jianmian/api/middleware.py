@@ -72,9 +72,17 @@ class SecurityHeadersMiddleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
 
+        path = scope.get("path") or ""
+        static = path.endswith((".js", ".css", ".svg", ".png", ".woff2")) or path.startswith("/assets/")
+
         async def send_wrapped(message):
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers") or [])
+                if static:
+                    # 静态资源每次都回源校验（ETag 命中就 304）。
+                    # 原来不发缓存头，浏览器按 Last-Modified 做启发式缓存，
+                    # 改完前端后用户刷新也还在跑旧 JS，看起来像「改了没用」。
+                    headers.append((b"cache-control", b"no-cache"))
                 headers.extend(
                     [
                         (b"content-security-policy", self.csp.encode("latin-1")),

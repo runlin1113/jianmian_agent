@@ -57,6 +57,9 @@ class Decision(BaseModel):
     promptId: str | None = None
     answer: str | None = Field(default=None, max_length=4000)
     optionValue: str | None = Field(default=None, max_length=200)
+    #: 已废弃：早期前端会随选项回传意图，实际由服务端从 pending.options 里取。
+    #: 保留是为了向前兼容——浏览器缓存了旧 chat.js 的页面不该因为多一个字段就整轮报错。
+    intent: str | None = Field(default=None, max_length=40)
     layout: dict[str, Any] | None = None
     action: str | None = None  # accept / reject
     document: dict[str, Any] | None = None
