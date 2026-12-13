@@ -16,6 +16,15 @@ class SessionOut(BaseModel):
     expiresIn: int = 0
 
 
+class ModelProbeIn(BaseModel):
+    """测试连接：厂商与模型可从请求体给，也可只靠请求头。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = Field(default="", max_length=40)
+    model: str = Field(default="", max_length=80)
+
+
 class JobMatchIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

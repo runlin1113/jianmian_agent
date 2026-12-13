@@ -12,6 +12,7 @@ import { Jobs } from "./jobs.js";
 import { Interview } from "./interview.js";
 import { Profile } from "./profile.js";
 import { History, historyTime } from "./history.js";
+import { initSettings } from "./settings.js";
 import { SAMPLE_DOCUMENT, SAMPLE_INSTRUCTION } from "./sample.js";
 
 const UI_KEY = "jianmian_ui_v1";
@@ -174,8 +175,7 @@ async function boot() {
   wireWorkbench();
   wireModals();
 
-  $("#settingsModel").textContent =
-    config.modelProvider === "mock" ? "离线确定性模式（无需 Key）" : `云端模型：${config.modelName}`;
+  initSettings({ api, config, ui, saveUi });
 
   history.onChange(() => renderHistory());
   renderHistory();
@@ -362,19 +362,6 @@ function wireModals() {
       modal.hidden = true;
     });
   });
-
-  const byokToggle = $("#byokToggle");
-  const byokKey = $("#byokKey");
-  byokToggle.addEventListener("change", () => {
-    byokKey.hidden = !byokToggle.checked;
-    if (!byokToggle.checked) {
-      byokKey.value = "";
-      api.setByok(null);
-    } else {
-      byokKey.focus();
-    }
-  });
-  byokKey.addEventListener("input", () => api.setByok(byokKey.value));
 
   $("#clearLocalBtn").addEventListener("click", () => {
     if (!window.confirm("清空本地简历与全部对话历史？服务端没有备份，清空后无法恢复。")) return;

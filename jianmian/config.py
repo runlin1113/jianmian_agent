@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+from .domain.model_providers import DEFAULT_BYOK_PROVIDERS
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = BASE_DIR / "apps" / "web"
 KNOWLEDGE_DIR = BASE_DIR / "knowledge" / "jobs"
@@ -40,7 +42,16 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
-#: 服务端允许转发的模型白名单。浏览器传来的 model 只能落在集合内。
+def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    items = tuple(part.strip().lower() for part in raw.replace(";", ",").split(",") if part.strip())
+    return items or default
+
+
+#: 服务端用**站长自己的 Key** 时允许转发的模型白名单（防止客户端指定最贵的模型烧额度）。
+#: 用户自带 Key 时不走白名单：费用由用户承担，新模型不该等本程序发版才能用。
 ALLOWED_MODELS: tuple[str, ...] = ("deepseek-chat", "deepseek-reasoner")
 
 
@@ -54,7 +65,7 @@ class Settings:
 
     # ---- 模型 ----
     # mock：完全离线、确定性、零成本（默认，保证 demo 开箱可跑）
-    # deepseek：真实云模型，需要 OWNER_KEY 或请求级 BYOK
+    # deepseek / openai / moonshot / zhipu / qwen / siliconflow / … 见 domain/model_providers.py
     model_provider: str = field(default_factory=lambda: os.getenv("JIANMIAN_MODEL_PROVIDER", "mock"))
     model_name: str = field(default_factory=lambda: os.getenv("JIANMIAN_MODEL_NAME", "deepseek-chat"))
     model_base_url: str = field(
@@ -64,6 +75,20 @@ class Settings:
     allow_byok: bool = field(default_factory=lambda: _env_bool("JIANMIAN_ALLOW_BYOK", True))
     model_timeout_seconds: float = field(default_factory=lambda: _env_float("JIANMIAN_MODEL_TIMEOUT", 45.0))
     model_max_retries: int = field(default_factory=lambda: _env_int("JIANMIAN_MODEL_RETRIES", 2))
+
+    # ---- BYOK 可选厂商（只决定"下拉里出现哪些"，不涉及密钥）----
+    byok_providers: tuple[str, ...] = field(
+        default_factory=lambda: _env_list("JIANMIAN_BYOK_PROVIDERS", DEFAULT_BYOK_PROVIDERS)
+    )
+    #: 本地 Ollama 之类无需 Key 的端点：默认允许（只连 127.0.0.1，不是用户给的 URL）
+    allow_local_model: bool = field(default_factory=lambda: _env_bool("JIANMIAN_ALLOW_LOCAL_MODEL", True))
+    #: 自定义兼容端点：**只能由运维配置**，前端传 URL 一律丢弃（否则服务端就成了 SSRF 代理）
+    custom_base_url: str | None = field(default_factory=lambda: os.getenv("JIANMIAN_CUSTOM_BASE_URL") or None)
+    custom_model: str = field(default_factory=lambda: os.getenv("JIANMIAN_CUSTOM_MODEL", ""))
+    #: 无开关：只要配了 custom_base_url，就校验它必须是 https + 公网地址
+    custom_allowed_hosts: tuple[str, ...] = field(
+        default_factory=lambda: _env_list("JIANMIAN_CUSTOM_HOSTS", ())
+    )
 
     # ---- 编排上限（第 8.3 节，待压测的初始保护值）----
     max_tool_calls_per_run: int = field(default_factory=lambda: _env_int("JIANMIAN_MAX_TOOL_CALLS", 8))
@@ -113,6 +138,9 @@ class Settings:
             "modelProvider": self.model_provider,
             "modelName": self.model_name,
             "allowByok": self.allow_byok,
+            "byokProviders": list(self.byok_providers),
+            "allowLocalModel": self.allow_local_model,
+            "customEndpointReady": bool(self.custom_base_url),
             "webSearchEnabled": self.web_search_enabled,
             "minFontPt": self.min_font_pt,
             "maxUploadBytes": self.max_upload_bytes,

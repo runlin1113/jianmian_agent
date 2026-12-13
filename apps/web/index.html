@@ -249,24 +249,71 @@
       <b>个人设置</b>
       <button class="tool icon" id="settingsCloseBtn" type="button" aria-label="关闭">✕</button>
     </div>
-    <div class="set-row">
-      <span>模型</span>
-      <b id="settingsModel">离线确定性模式</b>
-    </div>
-    <p class="modal-note">离线模式不需要 Key，同一句话永远得到同一个结果；接真实模型后语义改写更自然，但事实守卫仍然生效。</p>
-    <label class="set-row set-check">
-      <input type="checkbox" id="byokToggle" />
-      <span>用我自己的 Key（只存在本次会话内存里，不落盘）</span>
-    </label>
-    <input type="password" id="byokKey" placeholder="sk-…" hidden autocomplete="off" />
-    <div class="set-row">
-      <span>默认缩放</span>
-      <b id="settingsZoom">75%</b>
-    </div>
-    <div class="row-actions">
-      <button class="tool" id="clearLocalBtn" type="button">清空本地数据</button>
-      <span class="muted" id="settingsFoot"></span>
-    </div>
+    <section class="set-group">
+      <div class="set-head">模型来源</div>
+      <div class="set-row">
+        <span>当前</span>
+        <b id="settingsModel">离线确定性模式（无需 Key）</b>
+      </div>
+
+      <label class="set-check">
+        <input type="checkbox" id="byokToggle" />
+        <span>用我自己的 Key（支持十多家厂商）</span>
+      </label>
+
+      <div class="byok-fields" id="byokFields" hidden>
+        <label class="set-field">
+          <span>厂商</span>
+          <select id="byokProvider"></select>
+        </label>
+        <label class="set-field">
+          <span>模型</span>
+          <input
+            id="byokModel"
+            type="text"
+            list="byokModelList"
+            placeholder="选一个，或直接填模型名"
+            maxlength="80"
+            autocomplete="off"
+          />
+          <datalist id="byokModelList"></datalist>
+        </label>
+        <label class="set-field">
+          <span>API Key</span>
+          <span class="key-wrap">
+            <input
+              id="byokKey"
+              type="password"
+              placeholder="粘贴 Key"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="512"
+            />
+            <button class="tool icon" id="keyEyeBtn" type="button" aria-label="显示或隐藏 Key">显示</button>
+          </span>
+        </label>
+        <p class="set-hint" id="byokHint"></p>
+        <div class="row-actions">
+          <button class="tool" id="probeBtn" type="button">测试连接</button>
+          <span class="muted" id="probeResult">未测试</span>
+        </div>
+        <p class="modal-note">
+          Key 只存在本页内存里，刷新即清空；每次请求通过请求头发给服务端，服务端不落盘、不写日志、不回显。
+          厂商与模型会记住，Key 不会。
+        </p>
+      </div>
+    </section>
+
+    <section class="set-group">
+      <div class="set-row">
+        <span>默认缩放</span>
+        <b id="settingsZoom">75%</b>
+      </div>
+      <div class="row-actions">
+        <button class="tool" id="clearLocalBtn" type="button">清空本地数据</button>
+        <span class="muted" id="settingsFoot"></span>
+      </div>
+    </section>
   </div>
 </div>
 

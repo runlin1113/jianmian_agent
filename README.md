@@ -5,8 +5,9 @@ AI 只产出**提案**，是否写入由你确认；数字与日期这类硬事�
 
 - 后端：FastAPI 模块化单体 + 自研有界状态图（附 LangGraph 同构适配器）
 - 前端：原生 DOM 的 14 个 ES 模块（零构建、零 npm），A4 真实分页与打印；对话是主页，工作台只管编辑
-- 模型：默认离线确定性适配器（无需 Key），可一键切 DeepSeek
-- 测试：99 个用例，`pytest` 全绿（含端到端主链路 TC-001 与约束回归 `test_constraints_regression.py`）
+- 模型：默认离线确定性适配器（无需 Key）；也可在「个人设置」里用**自己的 Key**接 12 家厂商
+  （DeepSeek / Kimi / 智谱 / 通义千问 / 硅基流动 / 火山方舟 / 百川 / OpenAI / OpenRouter / Groq / Mistral / 本地 Ollama）
+- 测试：145 个用例，`pytest` 全绿（含端到端主链路 TC-001、约束回归、多厂商接入 `test_model_providers.py`）
 
 ---
 
@@ -81,8 +82,25 @@ python run.py                 # → http://127.0.0.1:8000/
 $env:JIANMIAN_MODEL_PROVIDER="deepseek"; $env:JIANMIAN_OWNER_KEY="sk-..." ; python run.py
 ```
 
-也可以完全用自己的 Key：界面右下角勾选「用我的 Key」，Key 只经请求头传输、只在内存里，
-不写 localStorage、不进日志、不进事件流。
+也可以完全用自己的 Key：左下「个人设置」→ 勾「用我自己的 Key」→ 选厂商、填模型与 Key。
+Key 只经请求头（`x-jm-byok`）传输、只在页面内存里，不写 localStorage、不进日志、不进事件流；
+厂商（`x-jm-provider`）与模型（`x-jm-model`）不是密钥，可以记住。
+
+自带 Key 时**支持手填任意模型名**（合法字符集 `[A-Za-z0-9._:/-]`，≤80 字）：厂商上了新模型
+不必等本程序发版。服务端用自己的 Key 时仍走严格白名单，避免客户端指定最贵模型烧额度。
+
+厂商端点写死在 `jianmian/domain/model_providers.py`，浏览器**只能选 id 与模型名，不能传 URL**。
+确实要接自建网关时才开：
+
+```bash
+JIANMIAN_CUSTOM_BASE_URL="https://gateway.example.com/v1" \
+JIANMIAN_CUSTOM_MODEL="my-model" \
+JIANMIAN_CUSTOM_HOSTS="gateway.example.com"   # 可选，额外收紧
+```
+
+该地址会被要求是 https + 公网主机；它来自运维的环境变量而不是用户输入，所以不引入 SSRF 面。
+本地 Ollama 默认开放，可用 `JIANMIAN_ALLOW_LOCAL_MODEL=0` 关掉；厂商清单本身可用
+`JIANMIAN_BYOK_PROVIDERS=deepseek,openai` 收窄。
 
 ### 三种部署档，同一份代码
 
@@ -216,7 +234,7 @@ docs/decisions/  架构决策记录（ADR）
 ## 8. 测试
 
 ```bash
-python -m pytest            # 99 passed（1 skipped 是需要 langgraph 的对照用例）
+python -m pytest            # 145 passed（1 skipped 是需要 langgraph 的对照用例）
 python -m pytest tests/test_case_tc001.py -v -s   # 单跑主链路，打印逐步过程
 python -m pytest tests/test_security.py -v
 ```
@@ -226,6 +244,7 @@ python -m pytest tests/test_security.py -v
 | `tests/test_domain.py` | 模块闭集、字段白名单、危险键、哈希稳定、事实守卫（新增/删除数字都拦住）、提案原子性、迁移丢 Key |
 | `tests/test_security.py` | 会话伪造、CSRF 绑定、限流恢复、magic bytes、宏/zip slip/zip bomb、SSRF、脱敏 |
 | `tests/test_api.py` | 契约 422、CSRF 403、越权 403、幂等重放与冲突、版本冲突 409、SSE 顺序与续传、澄清恢复、版面闭环、导入、岗位、面试轮次冲突、记忆确认与遗忘、过期清理、429 |
+| `tests/test_model_providers.py` | **多厂商接入**：注册表完整性、目录开关、模型名安全字符集、Key 换行注入、鉴权头三风格、JSON 模式开关、状态码→错误码、`ProxyError` 归类、Key 不外泄、接口层校验 |
 | `tests/test_workflows.py` | 意图分类表、标题/序号定位、工具权限边界、工具预算、步数上限、暂停、空提案拦截、LangGraph 对照 |
 | `tests/test_case_tc001.py` | **TC-001 端到端主链路**：一句话 → 提案（不落地）→ 整批采纳（只 +1）→ 重复采纳幂等 → 第二轮改写 → 篡改文档 409 → 硬事实守恒 |
 | `tests/test_constraints_regression.py` | **约束回归**：否定/缺席句不得被当成经历；「把电话改成…」必须显式拒绝且不产生提案；头像 base64 上限不得撑爆 localStorage |

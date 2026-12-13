@@ -39,13 +39,17 @@ class InterviewService:
         target_job: str,
         topics: list[str] | None = None,
         byok_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
     ) -> tuple[InterviewSession, str]:
         session = InterviewSession(
             resumeId=document.id,
             resumeRevision=document.revision,
             targetJob=target_job,
         ).start(topics)
-        session, question = await self._ask_next(session, document, byok_key=byok_key)
+        session, question = await self._ask_next(
+            session, document, byok_key=byok_key, provider=provider, model=model
+        )
         self._save(session_id, session)
         return session, question
 
@@ -57,6 +61,8 @@ class InterviewService:
         turn_id: str,
         text: str,
         byok_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
     ) -> dict[str, Any]:
         session = self._require(session_id, interview_id)
         session = session.answer(turn_id, text)  # turnId 不匹配 → 409
@@ -69,7 +75,9 @@ class InterviewService:
             return {"finished": True, "session": self.public(session), "report": report.model_dump(mode="json")}
 
         document = self._document_stub(session)
-        session, question = await self._ask_next(session, document, byok_key=byok_key)
+        session, question = await self._ask_next(
+            session, document, byok_key=byok_key, provider=provider, model=model
+        )
         self._save(session_id, session)
         return {"finished": False, "session": self.public(session), "question": question}
 
@@ -84,7 +92,13 @@ class InterviewService:
 
     # ------------------------------------------------------------------
     async def _ask_next(
-        self, session: InterviewSession, document: ResumeDocument, *, byok_key: str | None
+        self,
+        session: InterviewSession,
+        document: ResumeDocument,
+        *,
+        byok_key: str | None,
+        provider: str | None = None,
+        model: str | None = None,
     ) -> tuple[InterviewSession, str]:
         topic = TOPIC_BANK[min(session.currentTopicIndex, len(TOPIC_BANK) - 1)]
         seed = topic["seed"].replace("{job}", session.targetJob or "这个岗位")
@@ -99,6 +113,8 @@ class InterviewService:
                 "interview_followup",
                 {"question": previous.question, "answer": previous.answer[:1500]},
                 byok_key=byok_key,
+                provider=provider,
+                model=model,
                 max_tokens=300,
             )
             if not question:
@@ -108,16 +124,25 @@ class InterviewService:
                 "interview_question",
                 {"target_job": session.targetJob, "topic": topic["name"], "resume_spans": spans},
                 byok_key=byok_key,
+                provider=provider,
+                model=model,
                 max_tokens=400,
             ) or seed
         return session.ask(question[:400], resume_refs=refs), question
 
     async def _model_call(
-        self, task: str, inputs: dict, *, byok_key: str | None, max_tokens: int
+        self,
+        task: str,
+        inputs: dict,
+        *,
+        byok_key: str | None,
+        max_tokens: int,
+        provider: str | None = None,
+        model: str | None = None,
     ) -> str:
         """走预算的结构化调用；任何失败都降级为规则问题，不向用户报错。"""
         try:
-            model = self.container.model_for(byok_key)
+            adapter = self.container.model_for(byok_key, provider, model)
         except Exception:
             return ""
         subject = "interview"
@@ -127,7 +152,7 @@ class InterviewService:
         if lease is None:
             return ""
         try:
-            result = await model.generate(
+            result = await adapter.generate(
                 ModelRequest(task=task, inputs=inputs, maxTokens=max_tokens)
             )
         except Exception:

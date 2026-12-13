@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from ..application.runs import public_view
 from ..domain import errors
+from ..domain.model_providers import KEY_MAX_LEN, catalog
 from ..domain.modules import DENSITY_BUDGETS, MODULE_SPECS, TEMPLATES, THEMES, DEFAULT_APPEARANCE
 from ..domain.resume import new_document, validate_document
 from ..security.net import UploadRejected
@@ -26,6 +27,7 @@ from .schemas import (
     JobMatchIn,
     MemoryConfirmIn,
     MemoryExtractIn,
+    ModelProbeIn,
     RunStart,
 )
 
@@ -36,13 +38,22 @@ def _services(request: Request):
     return request.app.state.services
 
 
-def _byok(request: Request) -> str | None:
-    """BYOK 只走请求头：不进 JSON、不进日志、不进事件。"""
+def _model_choice(request: Request) -> tuple[str | None, str | None, str | None]:
+    """从请求头取 (Key, 厂商, 模型)。
+
+    - Key 只走 `x-jm-byok`：不进 JSON、不进日志、不进事件、不回显；
+    - 厂商与模型**不是**密钥，但仍只接受注册表内的 id 与安全字符集的模型名；
+    - 三者在 Key 为空时都返回 None，回到服务端默认模型。
+    """
     settings = _services(request).container.settings
     if not settings.allow_byok:
-        return None
-    raw = request.headers.get("x-jm-byok") or ""
-    return raw.strip() or None
+        return None, None, None
+    key = (request.headers.get("x-jm-byok") or "").strip()
+    if any(ch in key for ch in "\r\n\x00") or len(key) > KEY_MAX_LEN:
+        raise errors.DomainError("invalid_key", "Key 格式不合法", status=400)
+    provider = (request.headers.get("x-jm-provider") or "").strip().lower()[:40] or None
+    model = (request.headers.get("x-jm-model") or "").strip()[:80] or None
+    return key or None, provider, model
 
 
 async def _read_upload(request: Request, upload: UploadFile | None) -> tuple[str, bytes]:
@@ -89,6 +100,36 @@ async def get_config(request: Request) -> dict[str, Any]:
             "maxEventsPerRun": settings.max_events_per_run,
         },
     }
+
+
+# ----------------------------------------------------------------------
+# 模型厂商（自带 Key）
+# ----------------------------------------------------------------------
+@router.get("/model/providers")
+async def model_providers(request: Request) -> dict[str, Any]:
+    """厂商目录：只下发可选厂商、建议模型与 Key 获取地址，不含任何密钥。"""
+    settings = _services(request).container.settings
+    return {
+        "providers": catalog(
+            settings.byok_providers,
+            allow_local=settings.allow_local_model,
+            custom_ready=bool(settings.custom_base_url),
+        ),
+        "allowByok": settings.allow_byok,
+        "customReady": bool(settings.custom_base_url),
+        "keyMaxLength": KEY_MAX_LEN,
+        "note": "Key 只在本次请求的请求头里出现，服务端不落盘、不写日志、不回显。",
+    }
+
+
+@router.post("/model/probe")
+async def probe_model(request: Request, payload: ModelProbeIn) -> dict[str, Any]:
+    """测试连接：一次最小请求，验证 Key / 厂商 / 模型名三者是否对得上。"""
+    services = _services(request)
+    key, provider, model = _model_choice(request)
+    return await services.container.probe_model(
+        key, payload.provider or provider, payload.model or model
+    )
 
 
 @router.get("/meta/modules")
@@ -140,8 +181,14 @@ async def meta_toolbox(request: Request) -> dict[str, Any]:
 async def create_run(request: Request, payload: RunStart) -> JSONResponse:
     services = _services(request)
     sid = session_id(request)
+    byok_key, provider, model = _model_choice(request)
     record = await services.runs.create(
-        sid, payload, byok_key=_byok(request), request_id=getattr(request.state, "request_id", "")
+        sid,
+        payload,
+        byok_key=byok_key,
+        provider=provider,
+        model=model,
+        request_id=getattr(request.state, "request_id", ""),
     )
     return JSONResponse(status_code=202, content=public_view(record))
 
@@ -189,8 +236,9 @@ async def stream_events(request: Request, run_id: str):
 @router.post("/runs/{run_id}/decisions")
 async def decide(request: Request, run_id: str, payload: Decision) -> dict[str, Any]:
     services = _services(request)
+    byok_key, provider, model = _model_choice(request)
     return await services.runs.decide(
-        run_id, session_id(request), payload, byok_key=_byok(request)
+        run_id, session_id(request), payload, byok_key=byok_key, provider=provider, model=model
     )
 
 
@@ -236,12 +284,15 @@ async def match_job(request: Request, payload: JobMatchIn) -> dict[str, Any]:
 async def start_interview(request: Request, payload: InterviewStartIn) -> dict[str, Any]:
     services = _services(request)
     document = validate_document(payload.document)
+    byok_key, provider, model = _model_choice(request)
     session, question = await services.interviews.create(
         session_id(request),
         document=document,
         target_job=payload.targetJob,
         topics=payload.topics,
-        byok_key=_byok(request),
+        byok_key=byok_key,
+        provider=provider,
+        model=model,
     )
     return {"question": question, **services.interviews.public(session)}
 
@@ -257,12 +308,15 @@ async def answer_interview(
     request: Request, interview_id: str, payload: InterviewAnswerIn
 ) -> dict[str, Any]:
     services = _services(request)
+    byok_key, provider, model = _model_choice(request)
     return await services.interviews.answer(
         session_id(request),
         interview_id,
         turn_id=payload.turnId,
         text=payload.answer,
-        byok_key=_byok(request),
+        byok_key=byok_key,
+        provider=provider,
+        model=model,
     )
 
 
@@ -284,8 +338,9 @@ async def get_profile(request: Request) -> dict[str, Any]:
 @router.post("/profile/extract")
 async def extract_memory(request: Request, payload: MemoryExtractIn) -> dict[str, Any]:
     services = _services(request)
+    byok_key, provider, model = _model_choice(request)
     candidates = await services.profile.extract(
-        session_id(request), payload.text, byok_key=_byok(request)
+        session_id(request), payload.text, byok_key=byok_key, provider=provider, model=model
     )
     return {
         "candidates": [c.model_dump(mode="json") for c in candidates],

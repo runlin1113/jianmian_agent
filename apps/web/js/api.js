@@ -16,11 +16,25 @@ export class Api {
     this.csrf = "";
     this.config = null;
     this.byok = null;
+    this.provider = null;
+    this.model = null;
+    this.pinned = false;
+  }
+
+  /** 设置本次会话使用的模型来源。
+   *
+   * `key` 只留在内存（刷新即丢）；`provider` / `model` 不是密钥，可由设置面板持久化。
+   * 三者分别走三个请求头，服务端只认注册表里的厂商 id。
+   */
+  setModelChoice({ key, provider, model, pinned } = {}) {
+    if (key !== undefined) this.byok = key && key.trim() ? key.trim() : null;
+    if (provider !== undefined) this.provider = provider || null;
+    if (model !== undefined) this.model = model || null;
+    if (pinned !== undefined) this.pinned = Boolean(pinned);
   }
 
   setByok(key) {
-    // 只存内存，不写 localStorage
-    this.byok = key && key.trim() ? key.trim() : null;
+    this.setModelChoice({ key });
   }
 
   async init() {
@@ -33,6 +47,12 @@ export class Api {
     const headers = { accept: "application/json", ...extra };
     if (withCsrf && this.csrf) headers["x-jm-csrf"] = this.csrf;
     if (this.byok) headers["x-jm-byok"] = this.byok;
+    // 厂商/模型只在用户明确要用自带模型时发送：本地 Ollama 没有 Key，
+    // 但同样需要把"用哪个模型"告诉服务端。
+    if (this.pinned && this.provider) {
+      headers["x-jm-provider"] = this.provider;
+      if (this.model) headers["x-jm-model"] = this.model;
+    }
     return headers;
   }
 

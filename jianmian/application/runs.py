@@ -75,6 +75,9 @@ class _Execution:
     state: AgentState
     byok: bool
     byok_key: str | None = None
+    #: 用户选择的厂商与模型（非密钥，可留在内存执行上下文里）
+    provider: str | None = None
+    model: str | None = None
     start_at: str | None = None
 
 
@@ -95,10 +98,12 @@ class RunService:
         req: RunStart,
         *,
         byok_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
         request_id: str = "",
     ) -> RunRecord:
         document = validate_document(req.document)  # 422：结构不合法直接拒绝
-        digest = self._request_digest(req, has_byok=bool(byok_key))
+        digest = self._request_digest(req, has_byok=bool(byok_key), choice=(provider, model))
         key = (req.idempotencyKey or "").strip()
 
         if key:
@@ -152,11 +157,15 @@ class RunService:
                 ),
                 byok=bool(byok_key),
                 byok_key=byok_key,
+                provider=provider,
+                model=model,
             )
         )
         return self.store.get(record.id) or record
 
-    def _request_digest(self, req: RunStart, *, has_byok: bool) -> str:
+    def _request_digest(
+        self, req: RunStart, *, has_byok: bool, choice: tuple[str | None, str | None] = (None, None)
+    ) -> str:
         payload = json.dumps(
             {
                 "instruction": req.instruction,
@@ -166,6 +175,8 @@ class RunService:
                 ).hexdigest(),
                 "memoryFacts": req.memoryFacts,
                 "hasByok": has_byok,
+                "provider": (choice[0] or "").lower(),
+                "model": choice[1] or "",
             },
             ensure_ascii=False,
             sort_keys=True,
@@ -189,7 +200,9 @@ class RunService:
         self._emit(run_id, "run.started", {"intent": state.intent, "resumed": bool(state.steps)})
 
         try:
-            model = self.container.model_for(execution.byok_key)
+            model = self.container.model_for(
+                execution.byok_key, execution.provider, execution.model
+            )
         except errors.DomainError as exc:
             state.error = exc.to_payload()["error"]
             self._finish(run_id, state, status="failed")
@@ -339,6 +352,8 @@ class RunService:
         decision: Decision,
         *,
         byok_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
     ) -> dict[str, Any]:
         record = self._require(run_id, session_id)
         if record.is_terminal:
@@ -351,9 +366,13 @@ class RunService:
         if decision.kind == "proposal":
             return self._decide_proposal(record, decision)
         if decision.kind == "clarification":
-            return await self._decide_clarification(record, decision, byok_key=byok_key)
+            return await self._decide_clarification(
+                record, decision, byok_key=byok_key, provider=provider, model=model
+            )
         if decision.kind == "layout":
-            return await self._decide_layout(record, decision, byok_key=byok_key)
+            return await self._decide_layout(
+                record, decision, byok_key=byok_key, provider=provider, model=model
+            )
         raise errors.contract_error(f"未知的决策类型：{decision.kind}")
 
     def _decide_proposal(self, record: RunRecord, decision: Decision) -> dict[str, Any]:
@@ -430,7 +449,13 @@ class RunService:
         }
 
     async def _decide_clarification(
-        self, record: RunRecord, decision: Decision, *, byok_key: str | None = None
+        self,
+        record: RunRecord,
+        decision: Decision,
+        *,
+        byok_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
     ) -> dict[str, Any]:
         pending = record.pending
         if pending is None or pending.kind != "clarification":
@@ -474,11 +499,18 @@ class RunService:
         record.status = "running"
         self.store.update(record)
         self._launch(_Execution(run_id=record.id, state=state, byok=bool(byok_key),
-                                byok_key=byok_key, start_at=start_at))
+                                byok_key=byok_key, provider=provider, model=model,
+                                start_at=start_at))
         return {"runId": record.id, "status": "running", "resumeAt": start_at}
 
     async def _decide_layout(
-        self, record: RunRecord, decision: Decision, *, byok_key: str | None = None
+        self,
+        record: RunRecord,
+        decision: Decision,
+        *,
+        byok_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
     ) -> dict[str, Any]:
         pending = record.pending
         if pending is None or pending.kind != "layout":
@@ -503,7 +535,8 @@ class RunService:
         record.status = "running"
         self.store.update(record)
         self._launch(_Execution(run_id=record.id, state=state, byok=bool(byok_key),
-                                byok_key=byok_key, start_at="resume_after_layout"))
+                                byok_key=byok_key, provider=provider, model=model,
+                                start_at="resume_after_layout"))
         return {"runId": record.id, "status": "running", "resumeAt": "resume_after_layout"}
 
     def _rebuild_state(self, record: RunRecord) -> AgentState:

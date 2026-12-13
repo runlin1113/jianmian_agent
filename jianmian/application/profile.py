@@ -65,17 +65,25 @@ class ProfileService:
             raise errors.contract_error("scope 必须是 document_only / memory_only / everywhere")
         return plan_forget(scope, fact_id=fact_id)  # type: ignore[arg-type]
 
-    async def extract(self, session_id: str, text: str, *, byok_key: str | None = None) -> list[MemoryCandidate]:
+    async def extract(
+        self,
+        session_id: str,
+        text: str,
+        *,
+        byok_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+    ) -> list[MemoryCandidate]:
         """从对话里提候选，不直接写入。"""
         if len(text.strip()) < 6:
             raise errors.contract_error("文本过短，无法抽取记忆")
-        model = self.container.model_for(byok_key)
+        adapter = self.container.model_for(byok_key, provider, model)
         budget = self.container.budget_for(byok=bool(byok_key))
         lease = budget.reserve(session_id, estimate_tokens(text) + 500)
         if lease is None:
             raise errors.budget_exhausted("演示额度已用完，暂时无法抽取记忆")
         try:
-            result = await model.generate(
+            result = await adapter.generate(
                 ModelRequest(task="memory_extract", inputs={"text": text[:4000]}, maxTokens=500)
             )
         except Exception:
