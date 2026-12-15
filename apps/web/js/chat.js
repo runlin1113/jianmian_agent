@@ -317,7 +317,7 @@ export class Chat {
             type: "button",
             text: label,
             style: "border-color:#e0e0e0;color:#1a1a1a;background:#fff",
-            onclick: () => this.answerClarification(runId, data.promptId, value),
+            onclick: () => this.answerClarification(runId, data.promptId, value, label),
           })
         );
       }
@@ -330,11 +330,12 @@ export class Chat {
     this.focus();
   }
 
-  async answerClarification(runId, promptId, value) {
+  async answerClarification(runId, promptId, value, label) {
     if (this.busy) return;
     this.busy = true;
     this.pendingClarification = null;
-    this.appendUser(value);
+    // 气泡显示用户看得懂的选项名（moduleId 是内部 id，不能直接给用户看）
+    this.appendUser(label || value);
     this.setStatus("正在继续处理…");
     try {
       // 只发 optionValue：后端按它回到 pending.options 里找命中项，

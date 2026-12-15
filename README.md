@@ -7,7 +7,7 @@ AI 只产出**提案**，是否写入由你确认；数字与日期这类硬事�
 - 前端：原生 DOM 的 14 个 ES 模块（零构建、零 npm），A4 真实分页与打印；对话是主页，工作台只管编辑
 - 模型：默认离线确定性适配器（无需 Key）；也可在「个人设置」里用**自己的 Key**接 12 家厂商
   （DeepSeek / Kimi / 智谱 / 通义千问 / 硅基流动 / 火山方舟 / 百川 / OpenAI / OpenRouter / Groq / Mistral / 本地 Ollama）
-- 测试：145 个用例，`pytest` 全绿（含端到端主链路 TC-001、约束回归、多厂商接入 `test_model_providers.py`）
+- 测试：197 个用例，`pytest` 全绿（含端到端主链路 TC-001、约束回归、多厂商接入 `test_model_providers.py`、走查回归 `test_regressions.py`）；真实浏览器端到端 35 个检查点见 `_build/e2e_full.py`
 
 ---
 
@@ -234,7 +234,7 @@ docs/decisions/  架构决策记录（ADR）
 ## 8. 测试
 
 ```bash
-python -m pytest            # 145 passed（1 skipped 是需要 langgraph 的对照用例）
+python -m pytest            # 197 passed（已装 langgraph 时全量通过）
 python -m pytest tests/test_case_tc001.py -v -s   # 单跑主链路，打印逐步过程
 python -m pytest tests/test_security.py -v
 ```
