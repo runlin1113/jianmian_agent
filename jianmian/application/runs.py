@@ -257,6 +257,9 @@ class RunService:
             "intent": state.intent,
             "subIntent": state.sub_intent,
             "targetJob": state.target_job,
+            "field": state.extra.get("field") or "",
+            "targets": state.extra.get("targets") or [],
+            "appearance": state.extra.get("appearance") or {},
             "warnings": state.warnings[-30:],
             "message": state.message,
             "evidence": state.evidence[-10:],
@@ -453,7 +456,8 @@ class RunService:
 
         if chosen and chosen.get("moduleId"):
             # 歧义消解：直接把目标模块交给 edit_dispatch，不再重新分类
-            intent = dict(state.extra.get("intent") or {})
+            raw_intent = state.extra.get("intent")
+            intent = dict(raw_intent) if isinstance(raw_intent, dict) else {}
             intent["needsClarification"] = False
             state.extra["intent"] = intent
             state.extra["targets"] = [chosen["moduleId"]]
@@ -520,9 +524,14 @@ class RunService:
             memory_facts=snapshot.get("memoryFacts", []) or [],
         )
         state.extra.update(
-            {k: v for k, v in snapshot.items()
-             if k in {"intent", "targets", "field", "appearance", "jobs", "jobRole",
-                      "candidateHash", "candidateRevision", "moduleIndex", "facts"}}
+            {
+                k: v
+                for k, v in snapshot.items()
+                # snapshot["intent"] 是字符串（state.intent），而 extra["intent"] 约定为
+                # classify 生成的字典（含 needsClarification / moduleTypes），不能混用
+                if k in {"targets", "field", "appearance", "jobs", "jobRole",
+                         "candidateHash", "candidateRevision", "moduleIndex", "facts"}
+            }
         )
         if record.proposal:
             state.proposal = ChangeProposal.model_validate(record.proposal)

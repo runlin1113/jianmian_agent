@@ -120,15 +120,31 @@ export class Interview {
           el("strong", { text: item.dimension || item.name || item.topicId || "维度" }),
           el("span", { class: "badge badge-partial", text: `${item.score ?? "-"} 分` }),
         ]),
-        item.evidence ? el("span", { class: "evidence", text: "依据：" + item.evidence }) : null,
+        item.basis || item.evidence
+          ? el("span", { class: "evidence", text: "依据：" + (item.basis || item.evidence) })
+          : null,
         item.advice ? el("div", { class: "op-reason", text: item.advice }) : null,
       ])
     );
+    const highlights = report.highlights || [];
+    const gaps = report.gaps || [];
     this.els.report.replaceChildren(
       el("h3", { class: "sub-head", text: "复盘" }),
-      el("p", { class: "hint", text: report.summary || "以下评分是规则基线，不是模型主观打分。" }),
+      el("p", { class: "hint", text: "以下评分是规则基线，不是模型主观打分。" }),
       el("div", { class: "hit-list" }, scores),
-      ...(report.suggestions || []).map((text) => el("p", { class: "disclaimer", text: "· " + text }))
+      ...(highlights.length
+        ? [
+            el("h3", { class: "sub-head", text: "做得好的地方" }),
+            ...highlights.map((text) => el("p", { class: "disclaimer", text: "· " + text })),
+          ]
+        : []),
+      ...(gaps.length
+        ? [
+            el("h3", { class: "sub-head", text: "可以补强的地方" }),
+            ...gaps.map((text) => el("p", { class: "disclaimer", text: "· " + text })),
+          ]
+        : []),
+      el("p", { class: "disclaimer", text: report.disclaimer || "评分仅基于本次问答文本，用于练习反馈，不构成录用判断。" })
     );
   }
 }

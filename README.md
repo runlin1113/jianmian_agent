@@ -6,7 +6,7 @@ AI 只产出**提案**，是否写入由你确认；数字与日期这类硬事�
 - 后端：FastAPI 模块化单体 + 自研有界状态图（附 LangGraph 同构适配器）
 - 前端：原生 DOM 的 14 个 ES 模块（零构建、零 npm），A4 真实分页与打印；对话是主页，工作台只管编辑
 - 模型：默认离线确定性适配器（无需 Key），可一键切 DeepSeek
-- 测试：79 个用例，`pytest` 全绿（含 1 条端到端主链路用例 TC-001）
+- 测试：83 个用例，`pytest` 全绿（含 1 条端到端主链路用例 TC-001 与 4 条走查回归）；真实浏览器全链路 35 个检查点见 `_build/e2e_full.py`
 
 ---
 
@@ -216,7 +216,7 @@ docs/decisions/  架构决策记录（ADR）
 ## 8. 测试
 
 ```bash
-python -m pytest            # 79 passed
+python -m pytest            # 83 passed
 python -m pytest tests/test_case_tc001.py -v -s   # 单跑主链路，打印逐步过程
 python -m pytest tests/test_security.py -v
 ```

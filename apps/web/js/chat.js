@@ -317,7 +317,7 @@ export class Chat {
             type: "button",
             text: label,
             style: "border-color:#e0e0e0;color:#1a1a1a;background:#fff",
-            onclick: () => this.answerClarification(runId, data.promptId, value, option.intent),
+            onclick: () => this.answerClarification(runId, data.promptId, value, option.label || value),
           })
         );
       }
@@ -330,18 +330,18 @@ export class Chat {
     this.focus();
   }
 
-  async answerClarification(runId, promptId, value, intent) {
+  async answerClarification(runId, promptId, value, label) {
     if (this.busy) return;
     this.busy = true;
     this.pendingClarification = null;
-    this.appendUser(value);
+    // 气泡显示用户看得懂的选项名（moduleId 是内部 id，不能直接给用户看）
+    this.appendUser(label || value);
     this.setStatus("正在继续处理…");
     try {
       await this.api.post(`/api/runs/${runId}/decisions`, {
         kind: "clarification",
         promptId,
         optionValue: value,
-        intent: intent || null,
       });
       await this.consume(runId, 0);
     } catch (err) {

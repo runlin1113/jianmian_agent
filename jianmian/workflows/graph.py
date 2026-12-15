@@ -387,6 +387,9 @@ class WorkflowNodes:
                     f"「{spec.zh}」的 {field_name} 属于硬事实，AI 不能改写。你可以直接手工编辑，或让我改它的描述部分。",
                     [],
                 )
+            # 空白字段没有可改写的原文：不调用模型，也绝不让模型"凭空写一段"
+            if not str(module.data.get(field_name, "")).strip():
+                continue
             self._emit(state, "step.started", {"step": "rewrite_field", "label": f"改写 {module.title}"})
             outcome = await self._tool(
                 state,
@@ -405,6 +408,10 @@ class WorkflowNodes:
                     reason=f"按指令「{state.instruction[:40]}」改写表达，保留原有事实",
                 )
             )
+        if not ops:
+            state.message = "这段内容还是空的，没有可润色的文字。先在右侧直接填写，或者把你的经历告诉我，我来起草。"
+            state.warnings.append({"kind": "empty_field", "detail": "目标字段为空，未调用改写"})
+            return None
         state.proposal = self._proposal(state, ops, "按你的指令改写表达（事实字段未改动）")
         return "guard_proposal"
 

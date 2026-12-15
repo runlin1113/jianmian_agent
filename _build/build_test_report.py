@@ -257,7 +257,7 @@ make_table(
     [
         ["测试对象", "jianmian_agent-main —— 简面简历编辑智能体升级工程"],
         ["被测代码量", f"{cov_totals['num_statements']} 条可执行语句（后端 60 个 Python 文件）"],
-        ["测试用例", f"{total} 个，分布于 5 个测试文件"],
+        ["测试用例", f"{total} 个，分布于 {len(by_file)} 个测试文件"],
         ["执行结果", f"通过 {passed}，失败 {failures + errors}，跳过 {skipped}"],
         ["通过率", f"{passed / total * 100:.1f}%"],
         ["语句覆盖率", f"{cov_totals['percent_covered_display']}%（{cov_totals['covered_lines']}/{cov_totals['num_statements']}）"],
@@ -324,7 +324,8 @@ head("三、测试策略与分层")
 
 para(
     "按「越靠内层越便宜」的原则分四层，金字塔底宽顶尖：领域规则用纯函数测，"
-    "接口契约用 TestClient 打，端到端只留一条主链路。",
+    "接口契约用 TestClient 打，端到端只留一条主链路。另外单列回归层，"
+    "把本轮走查发现的缺陷逐条钉死，防止再犯。",
     after=6,
 )
 
@@ -334,6 +335,7 @@ strategy = [
     ["接口层", "tests/test_api.py", "HTTP 契约、幂等、版本冲突、SSE、鉴权、配额", str(len(by_file.get("test_api.py", []))), "否"],
     ["编排层", "tests/test_workflows.py", "意图分类、目标定位、工具权限、步数上限、LangGraph 对照", str(len(by_file.get("test_workflows.py", []))), "否"],
     ["端到端", "tests/test_case_tc001.py", "一句话 → 提案 → 采纳 → 改写 → 事实守恒 全链路", str(len(by_file.get("test_case_tc001.py", []))), "否"],
+    ["回归层", "tests/test_regressions.py", "澄清恢复、字段定位保持、放弃提案、空字段改写，对应 BUG-01～04", str(len(by_file.get("test_regressions.py", []))), "否"],
 ]
 make_table(
     ["层", "文件", "关注点", "用例", "联网"],
@@ -347,7 +349,7 @@ make_table(
 head("四、执行结果总览")
 
 rows = []
-for fname in ["test_domain.py", "test_security.py", "test_api.py", "test_workflows.py", "test_case_tc001.py"]:
+for fname in ["test_domain.py", "test_security.py", "test_api.py", "test_workflows.py", "test_regressions.py", "test_case_tc001.py"]:
     items = by_file.get(fname, [])
     if not items:
         continue
@@ -512,9 +514,54 @@ para(
     after=8,
 )
 
-# ---------------------------------------------------------------- 九、未覆盖
+# ---------------------------------------------------------------- 九、缺陷与全链路
 
-head("九、未覆盖项与已知风险")
+head("九、端到端全链路验收与缺陷修复")
+
+E2E = os.path.join(HERE, "e2e_report.json")
+e2e_summary = "本轮未找到 e2e_report.json，端到端数字缺失。"
+if os.path.exists(E2E):
+    e2e = json.load(open(E2E, encoding="utf-8"))
+    ec = e2e.get("checks", [])
+    ep = sum(1 for c in ec if c.get("ok"))
+    e2e_summary = (
+        f"用真实 Chrome 无头浏览器 + CDP 跑完整用户旅程：{len(ec)} 个检查点，通过 {ep}，"
+        f"失败 {len(ec) - ep}；浏览器控制台错误 {len(e2e.get('consoleErrors', []))} 条，"
+        f"非预期 HTTP 错误 {len(e2e.get('httpErrors', []))} 条（另有 1 条预期内 422：伪造 DOCX 被拒）。"
+    )
+para(e2e_summary, after=6)
+para(
+    "链路覆盖：首页渲染 → DOCX 导入与候选确认 → 档案记忆（提取/确认/遗忘）→ 对话构建"
+    "（提案→数字守卫→澄清分支→采纳/放弃）→ 工作台排版（主题/模板/篇幅/撤销重做/检查器/缩放）"
+    "→ 岗位调研 → 模拟面试（18 轮问答 → 四维复盘）→ 导出 A4 PDF / JSON 备份与恢复 → 伪造文件被拒。",
+    after=8,
+)
+
+para("走查共发现 5 条缺陷（P0 两条、P1 两条、P2 一条），均已修复并纳入回归：", after=4, bold=True)
+defect_rows = [
+    ["BUG-01", "P0", "所有澄清问答点选项后必然失败（422）", "前端多传 intent 字段，服务端 Decision 模型 extra=forbid", "apps/web/js/chat.js：只保留 kind / promptId / optionValue", "端到端 E2E-10b/10b2/10c"],
+    ["BUG-02", "P0", "选择澄清选项里的具体模块后接口 500，且恢复后丢失字段定位", "_decide_clarification 把字符串 intent 当 dict 处理；快照未保存 field/targets/appearance", "application/runs.py：类型保护 + 快照补存字段 + 恢复时不再回写 intent", "回归 2 条 + 端到端"],
+    ["BUG-03", "P1", "模拟面试复盘页看不到依据、亮点、短板与免责声明", "interview.js 读取了不存在的 evidence / summary / suggestions 字段", "apps/web/js/interview.js：改为 basis / highlights / gaps / disclaimer", "端到端面试复盘检查点"],
+    ["BUG-04", "P1", "空简历上说「帮我润色一下」报模型空文本错误", "对空白字段仍调用改写模型，模型无原文可改返回空", "workflows/graph.py：空字段跳过改写并给出明确引导，不凭空生成", "回归 1 条 + 端到端"],
+    ["BUG-05", "P2", "澄清气泡显示内部模块编号（如 m-basic）", "气泡文案使用了 value 而非选项 label", "chat.js：显示选项标签，提交仍用 value", "端到端澄清检查点"],
+]
+make_table(
+    ["编号", "级别", "现象", "根因", "修复", "回归验证"],
+    defect_rows,
+    [1.6, 1.0, 4.8, 4.8, 5.2, 2.6],
+    fs=8,
+)
+
+para(
+    "这五条里，前两条会直接堵死主流程（澄清分支完全不可用），且测试套件原先没有走"
+    "「浏览器点选项 → 恢复 → 继续」这条路径；因此本轮把端到端脚本保留在 _build/e2e_full.py，"
+    "作为提测前的手动回归入口。",
+    after=8,
+)
+
+# ---------------------------------------------------------------- 十、未覆盖
+
+head("十、未覆盖项与已知风险")
 
 para(
     "以下内容不覆盖，属有意取舍或客观限制——写清楚是为了避免把「没测」当成「没问题」。",
@@ -523,7 +570,7 @@ para(
 
 risk = [
     ["真实 DeepSeek 输出质量", "高", "无", "打真 Key 会产生费用且结果不确定；质量评估应放在人工评审，不在单测"],
-    ["前端渲染与打印分页", "中", "无", "A4 分页依赖浏览器真实排版，需 Playwright 一类工具，当前只有算法单测"],
+    ["前端渲染与打印分页", "中", "E2E 真实 Chrome", "已用 Chrome 无头 + CDP 跑通导出 A4 PDF；未做多浏览器、真实打印机驱动与超长文分页边界"],
     ["多 worker 并发与 run 租约", "中", "无", "首版为单实例内存存储，多实例属未实现项（见 ADR 0003）"],
     ["扫描件 OCR", "低", "无", "解析器只读文本层，扫描件走「提示 + 手动校对」，不做假成功"],
     ["桌面端打包", "中", "无", "工程尚未提供 Electron/Tauri/PyInstaller 产物，无对应测试对象"],
@@ -536,18 +583,19 @@ make_table(
     fs=8.5,
 )
 
-# ---------------------------------------------------------------- 十、结论
+# ---------------------------------------------------------------- 十一、结论
 
-head("十、结论")
+head("十一、结论")
 
 para(
     f"本轮共执行 {total} 个用例，全部通过，语句覆盖率 {cov_totals['percent_covered_display']}%，"
-    f"耗时约 {duration:.0f} 秒。三层结论：",
+    f"耗时约 {duration:.0f} 秒。四层结论：",
     after=4,
 )
 bullet("功能正确性：五类核心能力（对话构建、记忆、导入解析、岗位检索、模拟面试）均有接口级用例覆盖，主链路 7 步端到端通过。")
 bullet("安全边界：会话、CSRF、限流、上传、SSRF、脱敏六个面共 12 条专项用例全部通过，未发现可绕过路径。")
 bullet("可控性：提案不落地、整批原子应用、幂等重放、版本冲突 409、硬事实守恒，五项约束均有独立断言，任一退化都会让用例变红。")
+bullet("实测走查：真实 Chrome 跑通全链路 35 个检查点，发现并修复 5 条缺陷（2 条 P0 阻断级），均补了回归用例或端到端检查点。")
 
 para(
     "需要提醒的是：本报告验证的是「工程实现与规格一致」，不验证「AI 生成内容的质量」。"
@@ -564,7 +612,7 @@ head("附录 A　完整用例清单")
 
 app_rows = []
 idx = 0
-for fname in ["test_domain.py", "test_security.py", "test_api.py", "test_workflows.py", "test_case_tc001.py"]:
+for fname in ["test_domain.py", "test_security.py", "test_api.py", "test_workflows.py", "test_regressions.py", "test_case_tc001.py"]:
     for c in by_file.get(fname, []):
         idx += 1
         app_rows.append([idx, c["name"], fname.replace("test_", "").replace(".py", ""), f"{c['time'] * 1000:.0f}", "PASS" if not c["failed"] else "FAIL"])
