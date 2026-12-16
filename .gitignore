@@ -48,6 +48,11 @@ _build/demo_shots/
 #   pytest --cov=jianmian --cov-report=json:_build/coverage.json
 _build/coverage.json
 
+# 端到端走查截图、导出样本与测试夹具，可由下面命令重建：
+#   python _build/e2e_full.py http://127.0.0.1:8125
+_build/e2e_shots/
+_build/e2e_assets/
+
 # ------------------------------------------------------------
 # 从 docx 抽取的中间文本（源文件在仓库根目录）
 # ------------------------------------------------------------

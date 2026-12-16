@@ -1,0 +1,223 @@
+{
+  "base": "http://127.0.0.1:8126",
+  "at": "2026-12-15 23:31:34",
+  "checks": [
+    {
+      "id": "E2E-01",
+      "name": "首页加载（标题/空状态）",
+      "ok": true,
+      "detail": "title=简面 · 简历智能体 hero='好的简历，只用一面'"
+    },
+    {
+      "id": "E2E-02",
+      "name": "打开导入弹层",
+      "ok": true,
+      "detail": "modal_open=True"
+    },
+    {
+      "id": "E2E-03",
+      "name": "DOCX 解析出候选模块",
+      "ok": true,
+      "detail": "4 条：['基本信息 | 把握度 90% | 电话：13900139000 | 邮箱：lisi@example.com | 姓名：李四 | 求职意向：Python 后端开发 | 姓名/电话/邮箱是从原文中直接识别的，请核对后再合并', '个人技能 | 把握度 75% | 技能清单：Python / Flask / MySQL / Git | 技能按原文整段保留，未做删改', '教育背景 | 把握度 65% | 学校名称：江城大学 | 专业名称：计算机科学与技术 | 学历：本科 | 就读时间：2022.09-2026.06 | 学校/专业按关键词识别', '项目经历 | 把握度 60% | 项目名称：选课系统 | 起止时间：2025.03-2025.06 | 核心技术栈：Flask / MySQL | 项目详情（STAR）：负责选课接口与规则校验，服务 300 名学生。 | 项目/实习条目按行首标题切分，请核对负责人部分']"
+    },
+    {
+      "id": "E2E-04",
+      "name": "解析元信息与联系方式抽取",
+      "ok": true,
+      "detail": "meta=解析引擎：docx · 页数：1 · 文本覆盖率：51% · 候选模块：4"
+    },
+    {
+      "id": "E2E-05",
+      "name": "确认合并写入简历",
+      "ok": true,
+      "detail": "types=['basic', 'skills', 'education', 'project']"
+    },
+    {
+      "id": "E2E-06",
+      "name": "合并后工作台渲染",
+      "ok": true,
+      "detail": "pages=1 info=1 页 · 最小字号 10pt"
+    },
+    {
+      "id": "E2E-07",
+      "name": "从一段话提取记忆候选（不直接写入）",
+      "ok": true,
+      "detail": "['项目 | 把握度 60% | 我熟悉 Flask，做过选课系统，想投 Python 后端，希望工作地点在杭州 | 用户明确陈述']"
+    },
+    {
+      "id": "E2E-08",
+      "name": "确认后保存到会话档案",
+      "ok": true,
+      "detail": "factCount=1 facts=['我熟悉 Flask，做过选课系统，想投 Python 后端，希望工作地点在杭州']"
+    },
+    {
+      "id": "E2E-09",
+      "name": "遗忘一条事实（并说明删除语义）",
+      "ok": true,
+      "detail": "facts 1 -> 0"
+    },
+    {
+      "id": "E2E-10",
+      "name": "一句话指令产出提案（明确指向时可跳过澄清）",
+      "ok": true,
+      "detail": "clarify='' head='按你的指令改写表达（事实字段未改动）' ops=1 text=['改写 选课系统 · 项目详情（STAR） | 负责选课接口与规则校验，服务 300 名学生。 | • 负责选课接口与规则校验。 | • 服务 300 名学生。 | 按指令「把选课系统的项目详情写得更专业一些，突出我负责的部分和结果，不要改数字。」改写表达，保留原有事实']"
+    },
+    {
+      "id": "E2E-11",
+      "name": "提案保留数字（事实守卫）",
+      "ok": true,
+      "detail": "op_text=['改写 选课系统 · 项目详情（STAR） | 负责选课接口与规则校验，服务 300 名学生。 | • 负责选课接口与规则校验。 | • 服务 300 名学生。 | 按指令「把选课系统的项目详情写得更专业一些，突出我负责的部分和结果，不要改数字。」改写表达，保留原有事实']"
+    },
+    {
+      "id": "E2E-12",
+      "name": "采纳后原子写入、revision 前进",
+      "ok": true,
+      "detail": "revision 1 -> 2 text='已应用 1 处修改，版本 v2。'"
+    },
+    {
+      "id": "E2E-10b",
+      "name": "模糊指令先澄清再动手（不瞎改）",
+      "ok": true,
+      "detail": "q='要改哪一段？可以说「改第二个项目的详情」或「润色自我评价」。' options=['李四', 'Python / Flask / MySQL /', '江城大学', '选课系统']"
+    },
+    {
+      "id": "E2E-10b2",
+      "name": "澄清气泡显示选项名称而非内部 moduleId",
+      "ok": true,
+      "detail": "userBubble='Python / Flask / MySQL /'"
+    },
+    {
+      "id": "E2E-10c",
+      "name": "澄清后可以放弃提案（不改动简历）",
+      "ok": true,
+      "detail": "discarded=True"
+    },
+    {
+      "id": "E2E-13",
+      "name": "切换主题只改配色变量",
+      "ok": true,
+      "detail": "--accent #14365A -> #9D174D"
+    },
+    {
+      "id": "E2E-14",
+      "name": "切换模板重排（executive → modern）",
+      "ok": true,
+      "detail": "class=page template-modern"
+    },
+    {
+      "id": "E2E-15",
+      "name": "篇幅切换（精简/平衡/详细）重排且无异常",
+      "ok": true,
+      "detail": "balanced=1 detailed=1(none) concise=1(none) info=1 页 · 最小字号 10pt"
+    },
+    {
+      "id": "E2E-16",
+      "name": "撤销 / 重做",
+      "ok": true,
+      "detail": "rev=6 density=concise undoDensity=detailed redoDensity=concise"
+    },
+    {
+      "id": "E2E-17",
+      "name": "检查器直接编辑字段并进入撤销栈",
+      "ok": true,
+      "detail": "edited={'before': '选课系统', 'after': '选课系统（测试补充）'} rev 6 -> 7"
+    },
+    {
+      "id": "E2E-18",
+      "name": "缩放控件",
+      "ok": true,
+      "detail": "75% -> 80%"
+    },
+    {
+      "id": "E2E-19",
+      "name": "岗位调研出三档证据结论与免责说明",
+      "ok": true,
+      "detail": "stats=['1 已有证据', '6 部分相关', '0 暂无证据', '1 岗位样本'] hits=7 disclaimer=以上结论仅基于本次检索到的 1 条岗位样本与你的简历原文，不代表全市场统计、真实招聘热度或薪资预测；缺失项是学习建议，不代表你已具备该能力。"
+    },
+    {
+      "id": "E2E-20",
+      "name": "开始面试并给出首轮问题",
+      "ok": true,
+      "detail": "Q1='先做个自我介绍吧：你投的是（未指定公司）的Python 后端开发，最想让我记住的是哪一段经历？'"
+    },
+    {
+      "id": "E2E-21",
+      "name": "多轮问答直至完成并生成复盘（4 维评分 + 依据）",
+      "ok": true,
+      "detail": "turns=6 items=['表达清晰度 | 4 / 5 | 依据：平均回答 119 字，6/6 轮出现结构性表述 | 练习建议：用「背景—行动—结果」三段作答，控制在 2 分钟内', '具体证据 | 5 / 5 | 依据：6/6 轮回答含可核对数字 | 练习建议：补一条能给出具体数字或可验证结果的事例', '技术解释 | 5 / 5 | 依据：6/6 轮解释到原理或取舍 | 练习建议：对关键选型补一句「为什么不用另一个方案」', '岗位相关性 | 5 / 5 | 依据：6/6 轮回答呼应「Python 后端开发」的要求，命中 2 个岗位关键词 | 练习建议：把项目结果翻译成这个岗位关心的指标'] progress=Python 后端开发 · 已完成 · 主题 6/6 · 已回答 6 题 report='复盘（面试结束后才出现，不影响提问）\\n表达清晰度\\n4 / 5\\n依据：平均回答 119 字，6/6 轮出现结构性表述\\n练习建议：用「背景—行动—结果」三段作答，控制在 2 分钟内\\n具体证据\\n5 / 5\\n依据：6/6 轮回答含可核对数字\\n练习建议：补一条能给出具体数字或可验证结果的事例\\n技术解释\\n5 / 5\\n依据：6/6 轮解释到原理或取舍\\n练习建议：对关键选型补一句「为什么不用另一个方案」\\n岗位相关性\\n5 / 5\\n依据：6/6 轮回答呼应「Python"
+    },
+    {
+      "id": "E2E-21b",
+      "name": "复盘展示亮点 / 短板 / 免责声明",
+      "ok": true,
+      "detail": "snippet='端开发」的要求，命中 2 个岗位关键词\\n练习建议：把项目结果翻译成这个岗位关心的指标\\n说得好的地方\\n\\n· 有证据的回答：首先，背景是课程项目，我负责后端接口与选课规则校验。我用 Flask 和 MySQL 实现了选课接口，服务 300 名学…\\n\\n还缺什么\\n\\n· 岗位描述里提到但本次没有展开：端开、开发\\n\\n评分仅基于本次问答文本，用于练习反馈，不构成录用判断。'"
+    },
+    {
+      "id": "E2E-22",
+      "name": "导出真实 A4 PDF 且含简历内容",
+      "ok": true,
+      "detail": "pages=1 size=595.9x841.9 chars=182 name=True"
+    },
+    {
+      "id": "E2E-23",
+      "name": "导出 JSON 备份（含完整文档）",
+      "ok": true,
+      "detail": "file=jianmian-backup-1797348685262.json modules=4"
+    },
+    {
+      "id": "E2E-24",
+      "name": "从 JSON 备份恢复文档",
+      "ok": true,
+      "detail": "restored=True"
+    },
+    {
+      "id": "E2E-25",
+      "name": "伪造 DOCX 被拒绝并提示（不产生候选）",
+      "ok": true,
+      "detail": "toast='已恢复备份\\n只接受 PDF 或 DOCX 文件' candidates=0"
+    },
+    {
+      "id": "E2E-26",
+      "name": "新建对话与历史列表",
+      "ok": true,
+      "detail": "history 2 -> 3"
+    },
+    {
+      "id": "API-01",
+      "name": "配置接口不泄露密钥",
+      "ok": true,
+      "detail": "provider=mock csrfLen=40"
+    },
+    {
+      "id": "API-02",
+      "name": "写接口缺少 CSRF 被拒绝",
+      "ok": true,
+      "detail": "HTTP 403 csrf_failed"
+    },
+    {
+      "id": "API-03",
+      "name": "跨源写请求被拒绝",
+      "ok": true,
+      "detail": "HTTP 403 origin_rejected"
+    },
+    {
+      "id": "API-04",
+      "name": "过短文本抽取记忆被拒绝",
+      "ok": true,
+      "detail": "HTTP 422 contract_violation"
+    },
+    {
+      "id": "API-05",
+      "name": "PDF 旧简历解析返回暂存候选",
+      "ok": true,
+      "detail": "candidates=4 kinds=['basic', 'education', 'project', 'skills'] engine=pypdf"
+    }
+  ],
+  "passed": 35,
+  "failed": 0,
+  "consoleErrors": [],
+  "httpErrors": [],
+  "expectedHttpErrors": [
+    "422 http://127.0.0.1:8126/api/imports"
+  ]
+}
