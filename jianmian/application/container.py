@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..adapters.budget_memory import InMemoryBudgetStore, UnlimitedBudgetStore
+from ..adapters.budget_sqlite import SqliteBudgetStore
 from ..adapters.model_mock import MockModelProvider
 from ..adapters.model_openai import OpenAICompatProvider
 from ..adapters.parser_docx import DocxParser
@@ -29,7 +30,9 @@ from ..domain.model_providers import (
     pick_model,
     safe_model_name,
 )
+from ..ports.budget import BudgetStore
 from ..ports.model import ModelProvider
+from ..ports.model_calls import ModelCallGate
 from ..ports.parser import ParserAdapter
 from ..security.limits import TokenBucketLimiter
 from ..security.net import UnsafeUrl, assert_public_http_url
@@ -41,13 +44,14 @@ from ..workflows.tools import build_registry
 class AppContainer:
     settings: Settings
     store: InMemoryRunStore
-    budget: InMemoryBudgetStore
+    budget: BudgetStore
     unlimited_budget: UnlimitedBudgetStore
     signer: SessionSigner
     limiter: TokenBucketLimiter
     job_provider: LocalJobSearchProvider
     parsers: dict[str, ParserAdapter] = field(default_factory=dict)
     registry: object | None = None
+    model_gate: ModelCallGate = field(default_factory=lambda: ModelCallGate(4))
 
     # ---- 按请求解析模型 ------------------------------------------------
     def resolve_byok(
@@ -125,6 +129,13 @@ class AppContainer:
         return raw
 
     def model_for(
+        self, byok_key=None, provider=None, model=None,
+    ) -> ModelProvider:
+        adapter = self._model_for(byok_key, provider, model)
+        adapter.call_gate = self.model_gate
+        return adapter
+
+    def _model_for(
         self,
         byok_key: str | None = None,
         provider: str | None = None,
@@ -222,7 +233,13 @@ class AppContainer:
             max_retries=0,
             strict_models=False,
         )
-        return await adapter.probe(model_id)
+        with self.model_gate:
+            budget = self.budget_for(byok=True)
+            lease = budget.reserve("probe", 256)
+            try:
+                return await adapter.probe(model_id)
+            finally:
+                budget.settle(lease, 256)
 
     def budget_for(self, *, byok: bool):
         """BYOK 走不计费通道：配额是站长的，不应该限制用户自己的 Key。"""
@@ -231,8 +248,11 @@ class AppContainer:
 
 def build_container(settings: Settings | None = None) -> AppContainer:
     settings = settings or Settings()
-    store = InMemoryRunStore(max_runs=500, max_events=settings.max_events_per_run)
-    budget = InMemoryBudgetStore(daily_tokens=settings.daily_token_budget)
+    settings.validate_runtime()
+    store = InMemoryRunStore(max_runs=settings.max_runs, max_events=settings.max_events_per_run)
+    budget_args = dict(daily_tokens=settings.daily_token_budget, global_tokens=settings.global_daily_tokens)
+    budget = (SqliteBudgetStore(settings.budget_db_path, **budget_args) if settings.budget_db_path
+              else InMemoryBudgetStore(**budget_args))
     signer = SessionSigner(settings.session_secret)
     limiter = TokenBucketLimiter(
         per_minute=settings.rate_limit_per_minute, burst=settings.rate_limit_burst
@@ -255,5 +275,6 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         job_provider=job_provider,
         parsers=parsers,
         registry=build_registry(settings),
+        model_gate=ModelCallGate(settings.max_model_concurrency),
     )
     return container

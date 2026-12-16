@@ -89,11 +89,13 @@ class InMemoryRunStore(RunStore):
                 f"status_{k}": v for k, v in by_status.items()
             }}
 
+    def for_session(self, session_id: str) -> list[RunRecord]:
+        with self._lock:
+            return [item for item in self._runs.values() if item.sessionId == session_id]
+
     # ---- 内部 ------------------------------------------------------------
     def _is_expired(self, record: RunRecord, now: float | None = None) -> bool:
         now = now or time.time()
-        if record.is_terminal:
-            return False
         return record.expiresAt > 0 and now >= record.expiresAt
 
     def _drop(self, record: RunRecord) -> None:
@@ -102,11 +104,13 @@ class InMemoryRunStore(RunStore):
             self._idem.pop((record.sessionId, record.idempotencyKey), None)
 
     def _evict_if_needed(self) -> None:
+        self.purge_expired()
         if len(self._runs) < self._max_runs:
             return
         for run_id in list(self._runs):
             if self._runs[run_id].is_terminal:
                 self._drop(self._runs[run_id])
                 return
-        oldest = next(iter(self._runs))
-        self._drop(self._runs[oldest])
+        from ..domain.errors import DomainError
+
+        raise DomainError("store_full", "任务容量已满，请稍后重试；已有任务不会被删除", status=503, retryable=True)

@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import secrets
 from dataclasses import dataclass, field
@@ -61,7 +62,41 @@ class Settings:
 
     app_name: str = "简面智能体 · Demo"
     env: str = field(default_factory=lambda: os.getenv("JIANMIAN_ENV", "demo"))
-    debug: bool = field(default_factory=lambda: _env_bool("JIANMIAN_DEBUG", True))
+    debug: bool = field(default_factory=lambda: _env_bool("JIANMIAN_DEBUG", False))
+    max_runs: int = field(default_factory=lambda: _env_int("JIANMIAN_MAX_RUNS", 500))
+    max_runs_per_session: int = field(default_factory=lambda: _env_int("JIANMIAN_SESSION_RUNS", 5))
+    max_model_concurrency: int = field(default_factory=lambda: _env_int("JIANMIAN_MODEL_CONCURRENCY", 4))
+    global_daily_tokens: int = field(default_factory=lambda: _env_int("JIANMIAN_GLOBAL_DAILY_TOKENS", 200_000))
+    budget_db_path: str = field(default_factory=lambda: os.getenv("JIANMIAN_BUDGET_DB", ""))
+    trusted_proxies: tuple[str, ...] = field(default_factory=lambda: _env_list("JIANMIAN_TRUSTED_PROXIES", ()))
+    metrics_token: str = field(default_factory=lambda: os.getenv("JIANMIAN_METRICS_TOKEN", ""))
+    workers: int = field(default_factory=lambda: _env_int("WEB_CONCURRENCY", 1))
+
+    def validate_runtime(self) -> None:
+        """Fail closed on production misconfiguration before accepting traffic."""
+        if min(self.max_runs, self.max_runs_per_session, self.max_model_concurrency,
+               self.daily_token_budget, self.global_daily_tokens, self.run_ttl_seconds) < 1:
+            raise ValueError("容量、预算和 TTL 必须为正整数")
+        if self.workers != 1:
+            raise ValueError("当前运行态只支持一个 worker；多实例需要共享运行存储、租约和 CAS")
+        try:
+            for proxy in self.trusted_proxies:
+                ipaddress.ip_network(proxy, strict=False)
+        except ValueError as exc:
+            raise ValueError("JIANMIAN_TRUSTED_PROXIES 必须是有效的 IP 或 CIDR 列表") from exc
+        if self.model_timeout_seconds <= 0 or self.run_budget_seconds <= 0 or self.model_max_retries < 0:
+            raise ValueError("模型超时与任务预算必须为正数，重试次数不能为负数")
+        if self.env == "prod":
+            if not os.getenv("JIANMIAN_SESSION_SECRET") or len(self.session_secret) < 32:
+                raise ValueError("生产环境必须配置至少 32 字符的 JIANMIAN_SESSION_SECRET")
+            if self.debug or not self.budget_db_path or not self.metrics_token:
+                raise ValueError("生产环境必须关闭 debug 并配置持久预算库和监控密钥")
+            if self.allow_local_model:
+                raise ValueError("公开服务必须设置 JIANMIAN_ALLOW_LOCAL_MODEL=0")
+            if len(self.metrics_token) < 32:
+                raise ValueError("生产监控密钥至少需要 32 字符")
+            if self.model_provider == "mock":
+                raise ValueError("生产环境不能使用 mock 模型；请配置供应商并验证真实模型质量")
 
     # ---- 模型 ----
     # mock：完全离线、确定性、零成本（默认，保证 demo 开箱可跑）

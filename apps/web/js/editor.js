@@ -88,6 +88,7 @@ export class Editor {
         const row = el("div", {
           class: `pal-row${module.id === this.selectedId ? " is-active" : ""}`,
           dataset: { module: module.id },
+          tabindex: "0",
         }, [
           el("span", { class: "pal-index", text: String(index + 1).padStart(2, "0") }),
           el("span", { class: "pal-row-main" }, [
@@ -110,6 +111,11 @@ export class Editor {
         row.addEventListener("click", (event) => {
           if (event.target.closest(".pal-act")) return;
           this.select(module.id);
+        });
+        row.addEventListener("keydown", event => {
+          if (event.target === row && ["Enter"," "].includes(event.key)) {
+            event.preventDefault(); this.select(module.id);
+          }
         });
         return row;
       })

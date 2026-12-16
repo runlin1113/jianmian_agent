@@ -49,5 +49,11 @@ class Services:
     def shutdown(self) -> None:
         self.runs.shutdown()
 
+    async def clear_session(self, session_id: str) -> None:
+        await self.runs.clear_session(session_id)
+        self.imports.clear_session(session_id)
+        self.interviews.clear_session(session_id)
+        self.profile.clear(session_id)
+
 
 __all__ = ["Services", "build_container"]

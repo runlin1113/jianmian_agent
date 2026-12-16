@@ -14,6 +14,8 @@ import { Profile } from "./profile.js";
 import { History, historyTime } from "./history.js";
 import { initSettings } from "./settings.js";
 import { SAMPLE_DOCUMENT, SAMPLE_INSTRUCTION } from "./sample.js";
+import { clearLocalData } from "./local-data.js";
+import { installModalAccessibility } from "./accessibility.js";
 
 const UI_KEY = "jianmian_ui_v1";
 
@@ -347,7 +349,7 @@ function wireWorkbench() {
   $("#densitySelect").addEventListener("change", (event) => store.setAppearance({ density: event.target.value }));
   $("#undoBtn").addEventListener("click", () => store.undo());
   $("#redoBtn").addEventListener("click", () => store.redo());
-  $("#printBtn").addEventListener("click", () => window.print());
+  $("#printBtn").addEventListener("click", printResume);
 
   document.addEventListener("keydown", (event) => {
     const mod = event.ctrlKey || event.metaKey;
@@ -360,13 +362,24 @@ function wireWorkbench() {
     }
     if (key === "p") {
       event.preventDefault();
-      window.print();
+      printResume();
     }
   });
   window.addEventListener("beforeprint", () => {
+    renderAll(store.doc, "beforeprint");
     if (preview.container) preview.container.style.transform = "none";
   });
   window.addEventListener("afterprint", () => renderAll(store.doc, "afterprint"));
+}
+
+async function printResume() {
+  await document.fonts.ready;
+  renderAll(store.doc, "print");
+  if (lastReport.overflowPx > 1) {
+    toast("仍有内容溢出，导出已暂停。请缩短过长字段或调整模板后重试。", "error");
+    return;
+  }
+  window.print();
 }
 
 // ------------------------------------------------------------------ 弹层
@@ -383,6 +396,7 @@ function closeModal(selector) {
 }
 
 function wireModals() {
+  installModalAccessibility();
   $("#importCloseBtn").addEventListener("click", () => closeModal("#importModal"));
   $("#settingsCloseBtn").addEventListener("click", () => closeModal("#settingsModal"));
 
@@ -402,12 +416,36 @@ function wireModals() {
     });
   });
 
-  $("#clearLocalBtn").addEventListener("click", () => {
-    if (!window.confirm("清空本地简历与全部对话历史？服务端没有备份，清空后无法恢复。")) return;
-    localStorage.removeItem("jianmian_studio_v2");
-    localStorage.removeItem("jianmian_chats_v1");
-    location.reload();
+  $("#clearLocalBtn").addEventListener("click", async () => {
+    if (!window.confirm("清除本地简历、档案、JD、面试设置和全部历史，并删除本会话服务端临时数据？已导出文件与模型厂商留存不在此操作范围内。")) return;
+    try {
+      await api.del("/api/session/data");
+      clearLocalData();
+      location.reload();
+    } catch (err) {
+      if (window.confirm("服务端清除未完成：" + err.message + "。是否先清除本地数据？服务端临时内容仍会按 TTL 到期。")) {
+        clearLocalData();
+        location.reload();
+      }
+    }
   });
+  $("#recoveryBtn").addEventListener("click", () => {
+    const content = {};
+    for (let i=0;i<localStorage.length;i++) {
+      const key=localStorage.key(i);
+      if (key?.startsWith("jianmian_")) content[key]=localStorage.getItem(key);
+    }
+    const url=URL.createObjectURL(new Blob([JSON.stringify(content,null,2)],{type:"application/json"}));
+    const link=el("a",{href:url,download:"jianmian-recovery.json"});
+    link.click(); URL.revokeObjectURL(url);
+  });
+  window.addEventListener("storage", event => {
+    if (event.key === "jianmian_studio_v2") {
+      toast("另一标签页修改了简历。请先备份当前内容，再刷新以读取最新版本。", "warn");
+      store.externalConflict = true;
+    }
+  });
+  document.fonts.ready.then(() => renderAll(store.doc,"fonts-ready"));
 }
 
 // ------------------------------------------------------------------ 渲染
@@ -430,7 +468,9 @@ function setZoom(value) {
   renderAll(store.doc, "zoom");
 }
 
-const setSaved = debounce(() => {}, 400);
+const setSaved = debounce(() => {
+  $("#saveStatus").textContent = store.externalConflict ? "另一标签页已更新，请备份后刷新" : store.saveFailed ? "本地保存失败，请导出备份" : "已保存到此浏览器";
+}, 200);
 
 function renderAll(doc, reason) {
   lastReport = preview.render(doc);

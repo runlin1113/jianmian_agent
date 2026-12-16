@@ -16,7 +16,7 @@ from ..application.runs import public_view
 from ..domain import errors
 from ..domain.interview import InterviewBrief
 from ..domain.model_providers import KEY_MAX_LEN, catalog
-from ..domain.modules import DENSITY_BUDGETS, MODULE_SPECS, TEMPLATES, THEMES, DEFAULT_APPEARANCE
+from ..domain.modules import DEFAULT_APPEARANCE, DENSITY_BUDGETS, MODULE_SPECS, TEMPLATES, THEMES
 from ..domain.resume import document_from_text, new_document, validate_document
 from ..security.net import UploadRejected
 from .guards import client_ip, session_id
@@ -32,6 +32,7 @@ from .schemas import (
     MemoryConfirmIn,
     MemoryExtractIn,
     ModelProbeIn,
+    ProfileSyncIn,
     RunStart,
 )
 
@@ -401,6 +402,19 @@ async def interview_proposals(
 @router.get("/profile")
 async def get_profile(request: Request) -> dict[str, Any]:
     return _services(request).profile.public(session_id(request))
+
+
+@router.put("/profile")
+async def sync_profile(request: Request, payload: ProfileSyncIn) -> dict[str, Any]:
+    services = _services(request)
+    services.profile.replace(session_id(request), [fact.model_dump(mode="json") for fact in payload.facts])
+    return services.profile.public(session_id(request))
+
+
+@router.delete("/session/data")
+async def clear_session_data(request: Request) -> dict[str, bool]:
+    await _services(request).clear_session(session_id(request))
+    return {"cleared": True}
 
 
 @router.post("/profile/extract")

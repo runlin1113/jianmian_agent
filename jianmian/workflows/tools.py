@@ -22,7 +22,8 @@ from ..domain.jobs import classify_skill
 from ..domain.modules import MODULE_BY_TYPE, get_spec
 from ..domain.proposals import assert_plain_text
 from ..ports.budget import BudgetStore
-from ..ports.model import ModelProvider, ModelRequest, estimate_tokens
+from ..ports.model import ModelProvider, ModelRequest
+from ..ports.model_calls import generate_metered
 from ..ports.search import SearchProvider
 from .state import AgentState
 
@@ -274,19 +275,10 @@ class ToolRegistry:
 # ---------------------------------------------------------------------------
 async def _model_generate(ctx: ToolContext, task: str, inputs: dict, *, max_tokens: int = 1200) -> dict:
     """统一走预算：先预占，再调用，最后按实际用量结算。"""
-    estimated = estimate_tokens(str(inputs)) + max_tokens
-    lease = ctx.budget.reserve(ctx.budget_subject, estimated)
-    if lease is None:
-        raise errors.budget_exhausted("演示额度已用完，请稍后再试或使用自己的 Key")
-    try:
-        result = await ctx.model.generate(ModelRequest(task=task, inputs=inputs, maxTokens=max_tokens))
-    except Exception:
-        ctx.budget.release(lease)
-        raise
+    result = await generate_metered(ctx.model, ctx.budget, ctx.budget_subject,
+                                    ModelRequest(task=task, inputs=inputs, maxTokens=max_tokens))
     if not result.ok or result.structured is None:
-        ctx.budget.settle(lease, 0)
         raise errors.upstream_unavailable("模型未返回可用的结构化结果")
-    ctx.budget.settle(lease, result.usage.totalTokens or estimated)
     ctx.state.usage.promptTokens += result.usage.promptTokens
     ctx.state.usage.completionTokens += result.usage.completionTokens
     ctx.state.usage.totalTokens += result.usage.totalTokens

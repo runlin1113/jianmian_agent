@@ -324,7 +324,6 @@ class ImportService:
             parts = [p for p in re.split(r"[\s|｜/·、,，]+", remain) if p]
             if parts:
                 data["major"] = max(parts, key=len)[:40]
-        rest = [line for line in lines if line not in (data["school"], data["time"]) and "专业" not in line]
         course = [line for line in lines if "课程" in line or "GPA" in line.upper()]
         if course:
             data["course"] = "；".join(course)[:800]
@@ -375,6 +374,11 @@ class ImportService:
         for key in dead:
             self._drafts.pop(key, None)
         return len(dead)
+
+    def clear_session(self, session_id: str) -> None:
+        for key, draft in list(self._drafts.items()):
+            if draft.sessionId == session_id:
+                self._drafts.pop(key, None)
 
     def public_view(self, draft: ImportDraft) -> dict[str, Any]:
         """暂存区视图：只回传候选和来源块，让前端能做"逐条确认"。"""

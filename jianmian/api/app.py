@@ -13,7 +13,7 @@ import contextlib
 import logging
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -27,6 +27,7 @@ from .middleware import (
     SessionMiddleware,
     build_csp,
 )
+from .operations import install_operations
 from .routes import router
 
 log = logging.getLogger("jianmian")
@@ -44,6 +45,8 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
         try:
             yield
         finally:
+            app.state.draining = True
+            await services.runs.drain()
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
@@ -57,6 +60,7 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
         lifespan=lifespan,
     )
     app.state.services = services
+    install_operations(app, services, settings)
 
     app.add_middleware(
         SecurityHeadersMiddleware,
@@ -100,6 +104,10 @@ def _mount_frontend(app: FastAPI, settings: Settings) -> None:
                 content={"app": settings.app_name, "hint": "前端文件缺失，请查看 apps/web/index.html"},
             )
         return FileResponse(index, media_type="text/html; charset=utf-8")
+
+    @app.get("/help", include_in_schema=False)
+    async def help_page():
+        return FileResponse(web_dir / "help.html", media_type="text/html; charset=utf-8")
 
     @app.get("/favicon.ico", include_in_schema=False)
     async def favicon():

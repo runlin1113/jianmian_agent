@@ -76,13 +76,24 @@ export class Preview {
     if (!twoColumn) sideCol.style.display = "none";
 
     const heights = {};
-    for (const block of [...mainBlocks, ...sideBlocks]) {
-      const probe = block.node.cloneNode(true);
-      (mainBlocks.includes(block) ? mainCol : sideCol).append(probe);
-      const rect = probe.getBoundingClientRect();
-      heights[block.moduleId] = Math.round(rect.height * 10) / 10;
-      probe.remove();
-    }
+    const prepare = (blocks, col, prefix) => {
+      const split = [];
+      for (const block of blocks) {
+        const fragments = splitLongBlock(block, col, INNER_H - headerH);
+        fragments.forEach((fragment, index) => {
+          fragment.key = `${prefix}-${block.moduleId}-${index}`;
+          col.append(fragment.node);
+          fragment.height = fragment.node.getBoundingClientRect().height;
+          heights[fragment.key] = Math.round(fragment.height * 10) / 10;
+          heights[block.moduleId] = (heights[block.moduleId] || 0) + fragment.height;
+          fragment.node.remove();
+          split.push(fragment);
+        });
+      }
+      return split;
+    };
+    const measuredMain = prepare(mainBlocks, mainCol, "main");
+    const measuredSide = twoColumn ? prepare(sideBlocks, sideCol, "side") : [];
     const firstFont = mainCol.querySelector(".blk-text, .blk-title");
     const probeFont = document.createElement("div");
     probeFont.className = "blk-text";
@@ -93,8 +104,8 @@ export class Preview {
     pad.replaceChildren();  // 清空测量页
 
     // ---- 分页 ----
-    const mainPages = flow(mainBlocks, headerH, heights);
-    const sidePages = twoColumn ? flow(sideBlocks, headerH, heights) : [];
+    const mainPages = flow(measuredMain, headerH);
+    const sidePages = twoColumn ? flow(measuredSide, headerH) : [];
     const pageCount = Math.max(mainPages.pages.length, sidePages.pages?.length || 0, 1);
 
     // ---- 真正绘制 ----
@@ -237,8 +248,8 @@ export class Preview {
   }
 }
 
-/** 流式分页：块不拆分，整块推到下一页 */
-function flow(blocks, headerH, heights) {
+/** 流式分页：超长文本已按实际排版高度拆成可分页片段。 */
+function flow(blocks, headerH) {
   const pages = [];
   let current = [];
   let used = 0;
@@ -246,7 +257,7 @@ function flow(blocks, headerH, heights) {
   let firstPage = true;
 
   for (const block of blocks) {
-    const h = heights[block.moduleId] || 0;
+    const h = block.height || 0;
     const avail = firstPage ? INNER_H - headerH : INNER_H;
     if (used > 0 && used + h > avail) {
       pages.push(current);
@@ -262,6 +273,46 @@ function flow(blocks, headerH, heights) {
   if (current.length) pages.push(current);
   if (!pages.length) pages.push([]);
   return { pages, overflow };
+}
+
+function splitLongBlock(block, column, maxHeight) {
+  const probe = block.node.cloneNode(true);
+  column.append(probe);
+  const height = probe.getBoundingClientRect().height;
+  probe.remove();
+  if (height <= maxHeight) return [block];
+
+  const text = block.node.querySelector(".blk-text");
+  if (!text || !text.textContent || height < 1) return [block];
+  const source = text.textContent;
+  const result = [];
+  let offset = 0;
+  while (offset < source.length) {
+    let low = 1;
+    let high = source.length - offset;
+    let best = 0;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const candidate = block.node.cloneNode(true);
+      candidate.querySelector(".blk-text").textContent = source.slice(offset, offset + mid);
+      column.append(candidate);
+      const fits = candidate.getBoundingClientRect().height <= maxHeight;
+      candidate.remove();
+      if (fits) { best = mid; low = mid + 1; }
+      else high = mid - 1;
+    }
+    if (!best) return [block]; // 不以裁切或无限循环掩盖异常版式
+    let end = offset + best;
+    if (end < source.length) {
+      const breakAt = source.lastIndexOf("\n", end);
+      if (breakAt > offset + Math.floor(best * 0.6)) end = breakAt + 1;
+    }
+    const fragment = block.node.cloneNode(true);
+    fragment.querySelector(".blk-text").textContent = source.slice(offset, end);
+    result.push({ moduleId: block.moduleId, node: fragment });
+    offset = end;
+  }
+  return result;
 }
 
 function hexToSoft(hex) {

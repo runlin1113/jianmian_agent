@@ -56,7 +56,7 @@ class GraphRunner:
     async def run(self, state: "AgentState", *, start_at: str | None = None) -> str:
         """执行到结束或中断，返回最终节点名（或 PAUSE 前的节点）。"""
         current = start_at or self.spec.entry
-        steps = 0
+        steps = len(state.steps)
         while current and current != END:
             if steps >= self.max_steps:
                 raise BudgetExceeded("状态图步数超出上限")

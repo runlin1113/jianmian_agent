@@ -1,94 +1,86 @@
-"""内存预算实现（默认单实例档）。
-
-关键语义：**先原子预占、后结算**。若先调用模型再扣费，就无法阻止"请求开始前已超额"。
-公开多实例档换 Redis 的 `INCRBY`/Lua 原子脚本，接口不变。
-"""
-
+"""Atomic demo budget; production persists the same lease semantics in SQLite."""
 from __future__ import annotations
 
 import threading
 import time
 import uuid
 
-from ..ports.budget import BudgetLease, BudgetStore
+from ..ports.budget import BudgetLease
 
 
-class InMemoryBudgetStore(BudgetStore):
-    def __init__(self, *, daily_tokens: int = 60_000, window_seconds: int = 86_400) -> None:
-        self._daily = daily_tokens
-        self._window = window_seconds
+class InMemoryBudgetStore:
+    def __init__(self, *, daily_tokens=60_000, window_seconds=86_400, global_tokens=200_000):
+        self._daily, self._global, self._window = daily_tokens, global_tokens, window_seconds
         self._lock = threading.RLock()
-        self._usage: dict[str, tuple[int, float]] = {}  # subject -> (used, windowStart)
+        self._usage: dict[str, tuple[int, int]] = {}
         self._leases: dict[str, BudgetLease] = {}
 
-    def _roll(self, subject: str, now: float) -> tuple[int, float]:
-        used, start = self._usage.get(subject, (0, now))
-        if now - start >= self._window:
-            used, start = 0, now
-        self._usage[subject] = (used, start)
-        return used, start
+    def _epoch(self):
+        return int(time.time() // self._window)
 
-    def reserve(self, subject: str, tokens: int) -> BudgetLease | None:
-        if tokens <= 0:
-            tokens = 1
+    def _used(self, subject, epoch):
+        used, recorded = self._usage.get(subject, (0, epoch))
+        return used if recorded == epoch else 0
+
+    def reserve(self, subject, tokens):
         with self._lock:
-            now = time.time()
-            used, start = self._roll(subject, now)
-            if used + tokens > self._daily:
+            epoch, tokens = self._epoch(), max(1, tokens)
+            if self._used(subject, epoch) + tokens > self._daily:
                 return None
-            self._usage[subject] = (used + tokens, start)
-            lease = BudgetLease(
-                leaseId="b-" + uuid.uuid4().hex[:8],
-                subject=subject,
-                reservedTokens=tokens,
-                createdAt=now,
-            )
-            self._leases[lease.leaseId] = lease
+            if self._used("__global__", epoch) + tokens > self._global:
+                return None
+            for key in (subject, "__global__"):
+                self._usage[key] = (self._used(key, epoch) + tokens, epoch)
+            lease = BudgetLease(leaseId=uuid.uuid4().hex, subject=subject,
+                                reservedTokens=tokens, createdAt=time.time())
+            self._leases[lease.leaseId] = lease.model_copy(deep=True)
+            self.purge()
             return lease
 
-    def settle(self, lease: BudgetLease, spent_tokens: int) -> BudgetLease:
+    def settle(self, lease, spent_tokens):
         with self._lock:
-            now = time.time()
-            used, start = self._roll(lease.subject, now)
-            refund = max(0, lease.reservedTokens - spent_tokens)
-            spent = max(0, spent_tokens)
-            self._usage[lease.subject] = (max(0, used - refund), start)
-            lease.spentTokens = spent
-            lease.state = "settled"
-            self._leases[lease.leaseId] = lease
-            return lease
+            current = self._leases.get(lease.leaseId)
+            if current is None or current.state != "reserved":
+                return current or lease
+            epoch, spent = int(current.createdAt // self._window), max(0, spent_tokens)
+            delta = spent - current.reservedTokens
+            if epoch == self._epoch():
+                for key in (current.subject, "__global__"):
+                    self._usage[key] = (max(0, self._used(key, epoch) + delta), epoch)
+            current.spentTokens, current.state = spent, "settled"
+            lease.spentTokens, lease.state = spent, "settled"
+            return current
 
-    def release(self, lease: BudgetLease) -> None:
+    def release(self, lease):
+        self.settle(lease, 0)
+
+    def used(self, subject):
         with self._lock:
-            now = time.time()
-            used, start = self._roll(lease.subject, now)
-            self._usage[lease.subject] = (max(0, used - lease.reservedTokens), start)
-            lease.state = "released"
-            self._leases.pop(lease.leaseId, None)
+            return self._used(subject, self._epoch())
 
-    def used(self, subject: str) -> int:
-        with self._lock:
-            used, _ = self._roll(subject, time.time())
-            return used
-
-    def remaining(self, subject: str) -> int:
+    def remaining(self, subject):
         return max(0, self._daily - self.used(subject))
 
+    def purge(self):
+        epoch = self._epoch()
+        self._usage = {k: v for k, v in self._usage.items() if v[1] == epoch}
+        self._leases = {k: v for k, v in self._leases.items()
+                        if int(v.createdAt // self._window) == epoch}
 
-class UnlimitedBudgetStore(BudgetStore):
-    """显式"无预算设施"实现：按架构要求，此时站长 Key 路径必须关闭。"""
 
+class UnlimitedBudgetStore:
+    """BYOK costs belong to the user; server concurrency still applies."""
     is_unlimited = True
 
-    def reserve(self, subject: str, tokens: int) -> BudgetLease | None:
-        return BudgetLease(leaseId="unlimited", subject=subject, reservedTokens=tokens, state="settled")
+    def reserve(self, subject, tokens):
+        return BudgetLease(leaseId="unlimited", subject=subject, reservedTokens=tokens)
 
-    def settle(self, lease: BudgetLease, spent_tokens: int) -> BudgetLease:
-        lease.spentTokens = spent_tokens
+    def settle(self, lease, spent_tokens):
+        lease.spentTokens, lease.state = spent_tokens, "settled"
         return lease
 
-    def release(self, lease: BudgetLease) -> None:
-        return None
+    def release(self, lease):
+        lease.state = "released"
 
-    def used(self, subject: str) -> int:
+    def used(self, subject):
         return 0

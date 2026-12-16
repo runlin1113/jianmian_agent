@@ -20,10 +20,10 @@ from ..domain.interview import (
     MAX_FOLLOW_UPS_PER_TOPIC,
     RUBRIC_DIMENSIONS,
     TOPIC_BANK,
+    WRITABLE_TEXT_FIELDS,
     InterviewBrief,
     InterviewReport,
     InterviewSession,
-    WRITABLE_TEXT_FIELDS,
     build_report,
     build_resume_candidates,
     extract_notes,
@@ -32,7 +32,8 @@ from ..domain.interview import (
 from ..domain.modules import get_spec
 from ..domain.proposals import ChangeProposal, ReplaceFieldOp, assert_plain_text
 from ..domain.resume import ResumeDocument
-from ..ports.model import ModelRequest, estimate_tokens
+from ..ports.model import ModelRequest
+from ..ports.model_calls import generate_metered
 from .container import AppContainer
 
 
@@ -403,21 +404,13 @@ class InterviewService:
             return ""
         subject = "interview"
         budget = self.container.budget_for(byok=bool(byok_key))
-        estimated = estimate_tokens(str(inputs)) + max_tokens
-        lease = budget.reserve(subject, estimated)
-        if lease is None:
-            return ""
         try:
-            result = await adapter.generate(
-                ModelRequest(task=task, inputs=inputs, maxTokens=max_tokens)
-            )
+            result = await generate_metered(adapter, budget, subject,
+                ModelRequest(task=task, inputs=inputs, maxTokens=max_tokens))
         except Exception:
-            budget.release(lease)
             return ""
         if not result.ok or not result.structured:
-            budget.settle(lease, 0)
             return ""
-        budget.settle(lease, result.usage.totalTokens or estimated)
         return str(result.structured.get("question") or "").strip()
 
     def _resume_refs(self, document: ResumeDocument, topic_id: str) -> list[dict]:
@@ -546,3 +539,9 @@ class InterviewService:
             self._sessions.pop(key, None)
             self._documents.pop(key, None)
         return len(dead)
+
+    def clear_session(self, session_id: str) -> None:
+        for key, value in list(self._sessions.items()):
+            if value[0] == session_id:
+                self._sessions.pop(key, None)
+                self._documents.pop(key, None)

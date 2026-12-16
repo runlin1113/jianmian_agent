@@ -25,7 +25,8 @@ from ..domain import errors
 from ..domain.facts import extract_facts, fact_tokens
 from ..domain.proposals import ChangeProposal, apply_proposal
 from ..domain.resume import ResumeDocument, validate_document
-from ..ports.store import EventRecord, LayoutFeedback, PendingInterrupt, RunRecord
+from ..ports.model import ModelUsage
+from ..ports.store import EventRecord, LayoutFeedback, RunRecord
 from ..security.ids import idempotency_digest, opaque_id
 from ..workflows.graph import WorkflowDeps
 from ..workflows.orchestrator import Orchestrator
@@ -121,6 +122,9 @@ class RunService:
                 return existing  # 幂等重放：返回原 run，不重复执行
 
         now = time.time()
+        active = sum(1 for item in self.store.for_session(session_id) if not item.is_terminal)
+        if active >= self.settings.max_runs_per_session:
+            raise errors.DomainError("session_busy", "本次会话待处理任务过多，请先完成或取消已有任务", status=429)
         record = RunRecord(
             id=opaque_id("run", 6),
             sessionId=session_id,
@@ -285,6 +289,8 @@ class RunService:
             "matchReport": state.match_report.model_dump(mode="json") if state.match_report else None,
             "compressAttempts": state.compress_attempts,
             "toolCalls": state.tool_calls,
+            "formatRepairs": state.format_repairs,
+            "layoutRounds": state.layout_rounds,
             "elapsedMs": int(state.elapsed() * 1000),
         }
         record.snapshot.pop("__model__", None)
@@ -573,6 +579,14 @@ class RunService:
         if record.proposal:
             state.proposal = ChangeProposal.model_validate(record.proposal)
         state.compress_attempts = int(snapshot.get("compressAttempts", 0))
+        state.tool_calls = int(snapshot.get("toolCalls", 0))
+        state.format_repairs = int(snapshot.get("formatRepairs", 0))
+        state.layout_rounds = int(snapshot.get("layoutRounds", 0))
+        state.steps = list(snapshot.get("steps", []))
+        state.warnings = list(snapshot.get("warnings", []))
+        state.evidence = list(snapshot.get("evidence", []))
+        state.started_at = time.time() - max(0, snapshot.get("elapsedMs", 0)) / 1000
+        state.usage = ModelUsage.model_validate(record.usage or {})
         return state
 
     # ------------------------------------------------------------------
@@ -671,6 +685,28 @@ class RunService:
                 task.cancel()
             self.broker.forget(run_id)
         self._tasks.clear()
+
+    async def drain(self, timeout: float = 10.0) -> None:
+        tasks = list(self._tasks.values())
+        if tasks:
+            _, pending = await asyncio.wait(tasks, timeout=timeout)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def clear_session(self, session_id: str) -> None:
+        records = self.store.for_session(session_id)
+        tasks = []
+        for record in records:
+            task = self._tasks.get(record.id)
+            if task:
+                task.cancel()
+                tasks.append(task)
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        for record in records:
+            self.store.delete(record.id)
+            self.broker.forget(record.id)
 
 
 def public_view(record: RunRecord) -> dict[str, Any]:

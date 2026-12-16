@@ -23,7 +23,7 @@ class MemoryCandidate(BaseModel):
 
     id: str
     kind: MemoryKind = "fact"
-    text: str
+    text: str = Field(min_length=4, max_length=1000)
     sourceRef: str = "conversation"
     reason: str = ""
     createdAt: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -43,9 +43,9 @@ class MemoryCandidate(BaseModel):
 class ConfirmedFact(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: str
+    id: str = Field(min_length=1, max_length=100)
     kind: MemoryKind = "fact"
-    text: str
+    text: str = Field(min_length=4, max_length=1000)
     sourceRef: str = "conversation"
     confirmedAt: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     #: 用户可锁定/更正/遗忘
@@ -57,7 +57,7 @@ class ProfileMemory(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    facts: list[ConfirmedFact] = Field(default_factory=list)
+    facts: list[ConfirmedFact] = Field(default_factory=list, max_length=200)
     projects: list[str] = Field(default_factory=list)
     jobPreferences: list[str] = Field(default_factory=list)
     writingPreferences: list[str] = Field(default_factory=list)

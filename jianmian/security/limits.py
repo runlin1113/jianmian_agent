@@ -25,13 +25,17 @@ class TokenBucketLimiter:
         self._buckets: dict[str, Bucket] = {}
         self._lock = threading.RLock()
         self._max_buckets = 20_000
+        self._idle_ttl = 3600
 
     def allow(self, key: str, *, cost: float = 1.0, now: float | None = None) -> tuple[bool, int]:
         """返回 (是否放行, 建议 retryAfter 秒)。"""
         now = now or time.time()
         with self._lock:
-            if len(self._buckets) > self._max_buckets:
-                self._buckets.clear()
+            if len(self._buckets) >= self._max_buckets and key not in self._buckets:
+                cutoff = now - self._idle_ttl
+                self._buckets = {k: v for k, v in self._buckets.items() if v.updated_at >= cutoff}
+                if len(self._buckets) >= self._max_buckets:
+                    return False, max(1, int(self._idle_ttl))
             bucket = self._buckets.get(key)
             if bucket is None:
                 bucket = Bucket(tokens=float(self._burst), updated_at=now)

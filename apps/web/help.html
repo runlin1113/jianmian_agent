@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>使用与数据说明 · 简面</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <style>
+    body{height:auto;background:#fafafa}.help{max-width:760px;margin:40px auto;padding:28px;background:#fff;border:1px solid #ececec;border-radius:14px;line-height:1.8}
+    h1{font-size:24px;margin-bottom:12px}h2{font-size:17px;margin:24px 0 6px}p,li{color:#3d3d3d}.help a{color:#4d6bfe}
+  </style>
+</head>
+<body><main class="help">
+  <a href="/">返回简面</a>
+  <h1>使用与数据说明</h1>
+  <p>简面帮助你整理简历、对照自己粘贴的岗位描述并练习面试。自动分析只定位文本证据，不验证经历真实性，不预测录用结果。</p>
+  <h2>你的数据存在哪里</h2>
+  <p>简历正文、确认后的个人档案和备份保存在当前浏览器的本地存储中。浏览器清理站点数据、无痕窗口关闭或设备故障可能导致丢失，请定期导出 JSON 并保存在自己控制的位置。服务端为当前会话保留临时任务、导入和面试数据，默认最长约 30 分钟，并会更早因容量回收或进程重启而消失。</p>
+  <h2>模型和第三方服务</h2>
+  <p>启用在线模型时，当前任务所需的简历片段、岗位描述或回答会发送给所选模型供应商处理，并受其服务条款和留存政策约束。浏览器语音识别由浏览器及其语音服务提供商处理；请勿在不接受这些处理方式时输入敏感内容。自己的 API Key 仅在本次浏览器会话使用，不会写入简历备份。</p>
+  <h2>备份、恢复和清除</h2>
+  <ul><li>在设置中导出 JSON，可备份简历和已确认档案；不要把文件放在公共设备或公开网盘。</li>
+  <li>如果检测到损坏的本地数据，原始数据会尝试复制到恢复键。先使用“导出恢复原稿”保存可读副本，再导入有效备份。</li>
+  <li>“清除本设备数据”会请求删除当前会话的服务端临时数据，并删除本站前缀的本地数据。要清除其他设备上的浏览器副本，请在那些设备上分别操作。</li></ul>
+  <h2>导出与排查</h2>
+  <p>打印 / PDF 使用浏览器打印功能。打印前会检查页面溢出；如果仍有内容被裁切，请先缩短过长段落，或选择更精简的篇幅。故障反馈时请附上页面提示的请求编号和复现步骤，不要发送 API Key、完整简历或身份证明。</p>
+  <p>反馈入口：<a href="https://github.com/runlin1113/jianmian_agent/issues">项目问题反馈</a></p>
+</main></body></html>

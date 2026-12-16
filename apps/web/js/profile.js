@@ -1,13 +1,14 @@
 /* 档案与记忆：候选 → 确认 → 可更正 → 可遗忘（三种删除语义分开）。 */
 
 import { el, toast } from "./util.js";
+import { PROFILE_KEY, saveProfile, normalizeProfile } from "./local-data.js";
 
 export class Profile {
   constructor({ api, store, els }) {
     this.api = api;
     this.store = store;
     this.els = els;
-    this.profile = { facts: [] };
+    this.profile = store.profile;
     this.candidates = [];
     this.bind();
   }
@@ -21,8 +22,18 @@ export class Profile {
 
   async refresh() {
     try {
-      this.profile = await this.api.get("/api/profile");
+      if (this.profile.recoveryNeeded) {
+        this.renderFacts();
+        toast("档案损坏原稿尚未备份；已暂停读取旧服务端镜像以免覆盖，请先导出恢复原稿", "warn");
+        return;
+      }
+      if (localStorage.getItem(PROFILE_KEY) === null) {
+        const legacy = await this.api.get("/api/profile");
+        this.profile = saveProfile({facts:legacy.facts || []});
+      } else this.profile = this.store.profile;
+      this.store.profile = this.profile;
       this.renderFacts();
+      await this.sync();
     } catch (err) {
       toast(err.message, "error");
     }
@@ -30,6 +41,18 @@ export class Profile {
 
   facts() {
     return (this.profile.facts || []).map((fact) => fact.text);
+  }
+
+  async sync() {
+    try { await this.api.request("/api/profile", {method:"PUT", body:{facts:this.profile.facts}}); }
+    catch { toast("档案已留在本地，服务端临时镜像未同步；下次打开会重试", "warn"); }
+  }
+
+  persist(facts) {
+    if (this.profile.recoveryNeeded) throw new Error("请先导出档案恢复原稿，再导入备份后编辑");
+    this.profile = saveProfile(normalizeProfile({facts}));
+    this.store.profile = this.profile;
+    this.renderFacts();
   }
 
   async extract() {
@@ -87,11 +110,13 @@ export class Profile {
       return;
     }
     try {
-      this.profile = await this.api.post("/api/profile/facts", { candidates: chosen });
-      this.renderFacts();
+      const facts = new Map(this.profile.facts.map(f => [f.id,f]));
+      for (const candidate of chosen) facts.set(candidate.id, {...candidate, confirmedAt:new Date().toISOString()});
+      this.persist([...facts.values()]);
+      await this.sync();
       this.els.candidates.replaceChildren();
       this.els.memoryText.value = "";
-      toast("已保存到本次会话档案");
+      toast("已保存到本地长期档案");
     } catch (err) {
       toast(err.message, "error");
     }
@@ -108,6 +133,14 @@ export class Profile {
       this.els.factList.append(
         el("li", {}, [
           el("span", { text: fact.text }),
+          el("button", {class:"tool", type:"button", text:"更正", onclick:async () => {
+            const text = window.prompt("更正这条已确认事实（4–1000 字）", fact.text);
+            if (text === null) return;
+            try {
+              this.persist(this.profile.facts.map(f => f.id === fact.id ? {...f,text,confirmedAt:new Date().toISOString()} : f));
+              await this.sync();
+            } catch (err) { toast(err.message,"error"); }
+          }}),
           el("button", {
             class: "btn btn-danger",
             type: "button",
@@ -122,13 +155,9 @@ export class Profile {
   async forget(factId) {
     if (!window.confirm("停止记住这条事实？简历里已有的文字不会被删除。")) return;
     try {
-      const result = await this.api.del(`/api/profile/facts/${factId}`);
-      this.profile = result;
-      this.renderFacts();
-      const steps = result.plan?.steps || [];
-      if (steps.length) {
-        toast("已停止记忆；说明：" + steps[0], "info");
-      }
+      this.persist(this.profile.facts.filter(f => f.id !== factId));
+      await this.sync();
+      toast("已从长期档案移除；简历里已有文字仍保留");
     } catch (err) {
       toast(err.message, "error");
     }
@@ -150,6 +179,9 @@ export class Profile {
     try {
       const text = await file.text();
       this.store.importJson(text);
+      this.profile = this.store.profile;
+      this.renderFacts();
+      await this.sync();
       toast("已恢复备份");
     } catch (err) {
       toast("恢复失败：" + err.message, "error");

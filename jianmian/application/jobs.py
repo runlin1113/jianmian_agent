@@ -11,23 +11,24 @@
 
 from __future__ import annotations
 
+from ..domain import errors
 from ..domain.jd import (
     JdMatchReport,
-    build_report as build_jd_report,
     merge_terms,
     split_jd_requirements,
     validate_jd_input,
     validate_model_requirements,
 )
+from ..domain.jd import build_report as build_jd_report
 from ..domain.jobs import (
     DEFAULT_DISCLAIMER,
     MatchReport,
     SkillHit,
     classify_skill,
 )
-from ..domain import errors
 from ..domain.resume import ResumeDocument
-from ..ports.model import ModelRequest, estimate_tokens
+from ..ports.model import ModelRequest
+from ..ports.model_calls import generate_metered
 from .container import AppContainer
 
 
@@ -152,25 +153,14 @@ class JobService:
             return [], "unavailable"
         budget = self.container.budget_for(byok=bool(byok_key))
         payload = "\n".join(lines)
-        estimated = estimate_tokens(payload) + 600
-        lease = budget.reserve("jd", estimated)
-        if lease is None:
-            return [], "unavailable"
         try:
-            result = await adapter.generate(
-                ModelRequest(
-                    task="jd_extract",
-                    inputs={"target_job": target_job, "jd": payload, "lines": payload},
-                    maxTokens=600,
-                )
-            )
+            result = await generate_metered(adapter, budget, "jd", ModelRequest(
+                task="jd_extract", inputs={"target_job": target_job, "jd": payload, "lines": payload},
+                maxTokens=600))
         except Exception:
-            budget.release(lease)
             return [], "unavailable"
         if not result.ok or not isinstance(result.structured, dict):
-            budget.settle(lease, 0)
             return [], "unavailable"
-        budget.settle(lease, result.usage.totalTokens or estimated)
         raw_entries = result.structured.get("requirements")
         accepted = validate_model_requirements(result.structured, jd_text, lines=lines)
         if accepted:

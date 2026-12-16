@@ -7,6 +7,7 @@
  */
 
 import { normalizeData, toast, uid } from "./util.js";
+import { loadProfile, saveProfile, normalizeProfile } from "./local-data.js";
 
 export const KEY_V2 = "jianmian_studio_v2";
 export const KEY_V1 = "jianmian_studio_v1";
@@ -40,8 +41,10 @@ export class Store {
     this.listeners = [];
     this.history = [];
     this.future = [];
-    this.doc = this._load();
     this.warnings = [];
+    this.doc = this._load();
+    this.profile = loadProfile();
+    if (this.profile.recoveryNeeded) this.warnings.push("档案数据损坏，原数据已保留；请先导出恢复原稿再继续。");
     /** 本地写入失败的标记：只在首次失败时提示，避免每敲一个字就弹一次 */
     this.saveFailed = false;
   }
@@ -65,6 +68,10 @@ export class Store {
       const rawV2 = localStorage.getItem(KEY_V2);
       if (rawV2) {
         const parsed = JSON.parse(rawV2);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)
+          || !Array.isArray(parsed.modules) || parsed.modules.length > 200) {
+          throw new Error("本地简历结构无效");
+        }
         return this._normalize(parsed);
       }
       const rawV1 = localStorage.getItem(KEY_V1);
@@ -75,6 +82,10 @@ export class Store {
         return migrated;
       }
     } catch (err) {
+      try {
+        const raw = localStorage.getItem(KEY_V2) || localStorage.getItem(KEY_V1);
+        if (raw) localStorage.setItem(`${KEY_V2}_recovery`, raw);
+      } catch { /* Leave the original key intact if even quarantine cannot be written. */ }
       this.warnings.push("本地数据读取失败，已新建空白简历（旧数据仍保留在浏览器里）");
     }
     return emptyDocument();
@@ -282,18 +293,25 @@ export class Store {
   // ------------------------------------------------------------------
   exportJson() {
     // 只导出文档与档案；不含 Key 与会话凭证
-    return JSON.stringify({ kind: "jianmian-backup", version: 1, exportedAt: new Date().toISOString(), document: this.doc }, null, 2);
+    return JSON.stringify({ kind: "jianmian-backup", version: 2, exportedAt: new Date().toISOString(),
+      document: this.doc, profile: this.profile }, null, 2);
   }
 
   importJson(text) {
+    if (text.length > 8 * 1024 * 1024) throw new Error("备份超过 8 MB 上限");
     const parsed = JSON.parse(text);
     const doc = parsed?.document || parsed;
     if (!doc || !Array.isArray(doc.modules)) throw new Error("文件结构不是简面导出的备份");
-    this.replace(doc, "import");
+    const profile = parsed.profile ? normalizeProfile(parsed.profile) : null;
+    const normalized = this._normalize(doc);
+    if (profile) saveProfile(profile);
+    this.replace(normalized, "import");
+    if (profile) this.profile = profile;
   }
 
   _save() {
     try {
+      if (this.externalConflict) throw new Error("另一标签页已更新，请备份后刷新");
       localStorage.setItem(KEY_V2, JSON.stringify(this.doc));
       this.saveFailed = false;
       return true;

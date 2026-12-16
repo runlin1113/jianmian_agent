@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..application.interviews import CandidatePick
 from ..application.runs import Decision, RunStart
+from ..domain.memory import ConfirmedFact
 
 
 class SessionOut(BaseModel):
@@ -95,6 +96,11 @@ class MemoryExtractIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=6, max_length=4000)
+
+
+class ProfileSyncIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    facts: list[ConfirmedFact] = Field(default_factory=list, max_length=200)
 
 
 class ForgetPlanIn(BaseModel):

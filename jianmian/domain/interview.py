@@ -16,6 +16,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import errors
+from .resume import ResumeDocument
 
 InterviewState = Literal["preparing", "questioning", "awaiting_answer", "probing", "summarizing", "finished"]
 
@@ -461,6 +462,8 @@ _ACTION_VERBS = (
 
 def _has_action(text: str) -> bool:
     """「我在……负责……」这种把『我』和动作分开说的句子也算个人贡献。"""
+    if re.search(r"(?:没有|未曾|没做过|不曾|尚未|not|never|without)\s*[^。；;，,]{0,24}(?:负责|做|实现|设计|部署|参与|manage|built)", text, re.I):
+        return False
     return "我" in text and any(verb in text for verb in _ACTION_VERBS)
 
 _RESULT_MARKERS = (

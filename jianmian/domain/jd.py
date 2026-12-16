@@ -26,6 +26,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import errors
+from .evidence import positive_mention
 from .modules import get_spec, module_title
 from .resume import ResumeDocument
 
@@ -338,7 +339,7 @@ def _sentence_index(document: ResumeDocument) -> list[dict]:
         module = document.module(module_id)
         title = module_title(module_type, module.data) if module else spec.zh
         for raw in _SENT_SPLIT_RE.split(text or ""):
-            sentence = _clip(raw, limit=200)
+            sentence = raw.strip()
             if len(sentence) < 4:
                 continue
             index.append(
@@ -362,13 +363,15 @@ def _sentence_index(document: ResumeDocument) -> list[dict]:
 def _evidence_for(term: str, index: list[dict]) -> JdEvidence | None:
     """找一条能支撑该术语的简历原文；找不到就是没有，不做同义替换。"""
     low = term.lower()
-    hits = [entry for entry in index if low in entry["lower"]]
+    hits = [entry for entry in index if positive_mention(term, entry["sentence"])]
     if not hits:
         return None
     # 项目/实习优先于基本信息；同类里正文优先于标签，再取信息量更大的句子
     hits.sort(key=lambda entry: (-entry["rank"], entry["tag"], -len(entry["sentence"])))
     best = hits[0]
-    quote = _clip(best["sentence"], 90)
+    text = best["sentence"]
+    start = max(0, text.lower().find(low) - 35)
+    quote = _clip(text[start:start + 90], 90)
     if not quote:
         return None
     return JdEvidence(

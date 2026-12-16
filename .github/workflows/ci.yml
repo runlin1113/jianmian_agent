@@ -1,0 +1,29 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: python -m pip install --require-hashes -r requirements.lock.txt
+      - run: ruff check jianmian/adapters/budget_memory.py jianmian/adapters/budget_sqlite.py jianmian/adapters/model_openai.py jianmian/adapters/store_memory.py jianmian/api/app.py jianmian/api/guards.py jianmian/api/middleware.py jianmian/api/operations.py jianmian/api/routes.py jianmian/api/schemas.py jianmian/application/container.py jianmian/application/imports.py jianmian/application/interviews.py jianmian/application/jobs.py jianmian/application/profile.py jianmian/application/runs.py jianmian/application/services.py jianmian/config.py jianmian/domain/evidence.py jianmian/domain/interview.py jianmian/domain/jd.py jianmian/domain/memory.py jianmian/ports/model_calls.py jianmian/ports/store.py jianmian/security/limits.py jianmian/workflows/engine.py jianmian/workflows/tools.py tests/test_api.py tests/test_readiness.py scripts/evaluate_quality.py scripts/browser_smoke.py scripts/full_acceptance.py
+      - run: pytest -q -p no:cacheprovider
+      - run: npm test
+      - run: python scripts/evaluate_quality.py
+      - name: Application configuration smoke test
+        env:
+          JIANMIAN_ENV: test
+          JIANMIAN_BUDGET_DB: ${{ runner.temp }}/jianmian-budget.sqlite3
+        run: python -c "from jianmian.application.container import build_container; from jianmian.config import Settings; build_container(Settings(env='test', budget_db_path=''))"

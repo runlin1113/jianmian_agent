@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from http.cookies import SimpleCookie
 
+from ..ports.model_calls import budget_subject
 from ..security.session import SessionSigner
 
 SESSION_STATE_KEY = "jm_sid"
@@ -33,9 +34,13 @@ class SessionMiddleware:
 
         state = scope.setdefault("state", {})
         state[SESSION_STATE_KEY] = sid
+        token = budget_subject.set(sid)
 
         if issued is None:
-            return await self.app(scope, receive, send)
+            try:
+                return await self.app(scope, receive, send)
+            finally:
+                budget_subject.reset(token)
 
         async def send_with_cookie(message):
             if message["type"] == "http.response.start":
@@ -47,7 +52,10 @@ class SessionMiddleware:
                 message = {**message, "headers": headers}
             await send(message)
 
-        await self.app(scope, receive, send_with_cookie)
+        try:
+            await self.app(scope, receive, send_with_cookie)
+        finally:
+            budget_subject.reset(token)
 
     def _read_session(self, scope) -> str | None:
         for key, value in scope.get("headers") or []:

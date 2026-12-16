@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from urllib.parse import urlsplit
 
 from fastapi import Request
@@ -66,11 +67,29 @@ def client_ip(request: Request) -> str:
     没有可信代理时直接用连接地址；不解析任意数量的 x-forwarded-for，
     否则客户端可以伪造 IP 绕过限流。
     """
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[-1].strip()[:45] or "unknown"
     client = request.client
-    return (client.host if client else "unknown")[:45]
+    peer = client.host if client else "unknown"
+    services = getattr(getattr(request.scope.get("app"), "state", None), "services", None)
+    trusted = services.container.settings.trusted_proxies if services else ()
+    def is_trusted(value: str) -> bool:
+        try:
+            return any(ipaddress.ip_address(value) in ipaddress.ip_network(net) for net in trusted)
+        except ValueError:
+            return False
+    if not is_trusted(peer):
+        return peer[:45]
+    chain = request.headers.get("x-forwarded-for", "").split(",")
+    if len(chain) > 16:
+        return peer[:45]
+    for value in reversed(chain):
+        value = value.strip()
+        try:
+            ipaddress.ip_address(value)
+        except ValueError:
+            return peer[:45]
+        if not is_trusted(value):
+            return value
+    return peer[:45]
 
 
 def _same_origin(origin: str, request: Request) -> bool:

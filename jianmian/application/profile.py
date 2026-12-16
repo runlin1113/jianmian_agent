@@ -1,6 +1,6 @@
 """记忆管理用例（M13）。
 
-首版的真实长期档案在浏览器（IndexedDB）；服务端这里只是**会话级临时镜像**，
+长期档案在浏览器 localStorage；服务端这里只是**会话级临时镜像**，
 用于"这一轮对话里我确认过的事实"能被上下文装配读到，并随会话过期清空。
 
 规则：
@@ -21,7 +21,8 @@ from ..domain.memory import (
     ProfileMemory,
     plan_forget,
 )
-from ..ports.model import ModelRequest, estimate_tokens
+from ..ports.model import ModelRequest
+from ..ports.model_calls import generate_metered
 from ..security.ids import opaque_id
 from .container import AppContainer
 
@@ -39,6 +40,16 @@ class ProfileService:
         if entry is None:
             return ProfileMemory()
         return entry[0]
+
+    def replace(self, session_id: str, facts: list[dict]) -> ProfileMemory:
+        profile = ProfileMemory(facts=facts)
+        if len({fact.id for fact in profile.facts}) != len(profile.facts):
+            raise errors.contract_error("档案含重复事实 ID")
+        self._save(session_id, profile)
+        return profile
+
+    def clear(self, session_id: str) -> None:
+        self._profiles.pop(session_id, None)
 
     def confirm(self, session_id: str, candidates: list[dict[str, Any]]) -> ProfileMemory:
         profile = self.get(session_id)
@@ -79,20 +90,10 @@ class ProfileService:
             raise errors.contract_error("文本过短，无法抽取记忆")
         adapter = self.container.model_for(byok_key, provider, model)
         budget = self.container.budget_for(byok=bool(byok_key))
-        lease = budget.reserve(session_id, estimate_tokens(text) + 500)
-        if lease is None:
-            raise errors.budget_exhausted("演示额度已用完，暂时无法抽取记忆")
-        try:
-            result = await adapter.generate(
-                ModelRequest(task="memory_extract", inputs={"text": text[:4000]}, maxTokens=500)
-            )
-        except Exception:
-            budget.release(lease)
-            raise
+        result = await generate_metered(adapter, budget, session_id,
+            ModelRequest(task="memory_extract", inputs={"text": text[:4000]}, maxTokens=500))
         if not result.ok or not result.structured:
-            budget.settle(lease, 0)
             raise errors.upstream_unavailable("模型没有返回可用的记忆候选")
-        budget.settle(lease, result.usage.totalTokens or 0)
         out: list[MemoryCandidate] = []
         for raw in (result.structured.get("candidates") or [])[:8]:
             if not isinstance(raw, dict) or not str(raw.get("text", "")).strip():
@@ -112,7 +113,7 @@ class ProfileService:
 
     # ------------------------------------------------------------------
     def _save(self, session_id: str, profile: ProfileMemory) -> None:
-        if len(self._profiles) >= self._max:
+        if session_id not in self._profiles and len(self._profiles) >= self._max:
             oldest = min(self._profiles.items(), key=lambda kv: kv[1][1])
             self._profiles.pop(oldest[0], None)
         self._profiles[session_id] = (profile, time.time() + self._ttl)

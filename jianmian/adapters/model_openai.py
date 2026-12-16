@@ -30,7 +30,7 @@ from ..ports.model import (
     ModelUsage,
     finish_reason_type,
 )
-from ..prompts.registry import prompt_version, render_prompt
+from ..prompts.registry import render_prompt
 
 #: 错误码（前端按码给中文提示，不展示上游原文）
 ERR_INVALID_KEY = "invalid_key"
@@ -221,7 +221,9 @@ class OpenAICompatProvider(ModelProvider):
                         version,
                         _STATUS_TO_CODE.get(resp.status_code, f"upstream_status_{resp.status_code}"),
                     )
-                return self._parse(resp, model, version)
+                result = self._parse(resp, model, version)
+                result.usagePending = attempt > 0
+                return result
             except httpx.TimeoutException as exc:
                 last_error = type(exc).__name__
                 if attempt < self._max_retries:

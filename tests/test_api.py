@@ -7,12 +7,10 @@ from __future__ import annotations
 
 import io
 import time
-import zipfile
 
 from conftest import collect_events, wait_run
 
 from jianmian.domain.resume import validate_document
-
 
 LONG_INSTRUCTION = (
     "我是大三学生，想投 Python 后端，用 Flask 做过选课系统，服务 300 名学生。"
@@ -233,7 +231,7 @@ def test_wrong_prompt_id_is_rejected(client, csrf, sample_doc):
         "/api/runs", json={"instruction": "我想做简历", "document": sample_doc}, headers=csrf
     )
     run_id = response.json()["runId"]
-    snapshot = wait_run(client, run_id)
+    wait_run(client, run_id)
     result = client.post(
         f"/api/runs/{run_id}/decisions",
         json={"kind": "clarification", "promptId": "q-forged", "answer": "随便"},
@@ -428,6 +426,18 @@ def test_memory_requires_confirmation_and_can_forget(client, csrf):
     assert forgotten.status_code == 200
     assert forgotten.json()["facts"] == []
     assert forgotten.json()["plan"]["steps"], "遗忘必须解释清理了什么"
+
+
+def test_local_profile_sync_is_typed_and_clear_removes_server_mirror(client, csrf):
+    valid = {"facts":[{"id":"local-fact","kind":"skill","text":"我熟悉 Python 接口开发"}]}
+    synced = client.put("/api/profile", json=valid, headers=csrf)
+    assert synced.status_code == 200
+    assert synced.json()["facts"][0]["id"] == "local-fact"
+    invalid = client.put("/api/profile", json={"facts":[valid["facts"][0], valid["facts"][0]]}, headers=csrf)
+    assert invalid.status_code == 422
+    cleared = client.delete("/api/session/data", headers=csrf)
+    assert cleared.status_code == 200 and cleared.json()["cleared"]
+    assert client.get("/api/profile").json()["facts"] == []
 
 
 # ------------------------------------------------------------------ 清理
