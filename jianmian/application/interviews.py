@@ -13,6 +13,8 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from ..domain import errors
 from ..domain.interview import (
     MAX_FOLLOW_UPS_PER_TOPIC,
@@ -21,18 +23,35 @@ from ..domain.interview import (
     InterviewBrief,
     InterviewReport,
     InterviewSession,
+    WRITABLE_TEXT_FIELDS,
     build_report,
+    build_resume_candidates,
     extract_notes,
     needs_follow_up,
 )
+from ..domain.modules import get_spec
+from ..domain.proposals import ChangeProposal, ReplaceFieldOp, assert_plain_text
 from ..domain.resume import ResumeDocument
 from ..ports.model import ModelRequest, estimate_tokens
 from .container import AppContainer
 
 
+class CandidatePick(BaseModel):
+    """用户对一条候选的处理：选目标字段、可改文本。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    candidateId: str = Field(min_length=1, max_length=60)
+    moduleId: str | None = Field(default=None, max_length=80)
+    field: str | None = Field(default=None, max_length=40)
+    text: str | None = Field(default=None, max_length=4000)
+
+
 class InterviewService:
-    def __init__(self, container: AppContainer) -> None:
+    def __init__(self, container: AppContainer, runs: Any | None = None) -> None:
         self.container = container
+        #: 由 Services.build 注入；提案应用仍走 RunService 的既有决策入口
+        self.runs = runs
         self._sessions: dict[str, tuple[str, InterviewSession, float]] = {}
         self._documents: dict[str, ResumeDocument] = {}
         self._ttl = 3600.0
@@ -83,7 +102,7 @@ class InterviewService:
         if session.state == "probing":
             session = session.next_question_or_advance(follow_up=needs_follow_up(session.turns[-1]))
         if session.state == "summarizing":
-            report = build_report(session)
+            report = build_report(session, self._documents.get(session.id))
             session = session.finish(report)
             self._save(session_id, session)
             return {"finished": True, "session": self.public(session), "report": report.model_dump(mode="json")}
@@ -103,6 +122,177 @@ class InterviewService:
         if session.report is None:
             raise errors.DomainError("report_not_ready", "还没有完成所有主题，无法生成复盘", status=409)
         return session.report
+
+    # ------------------------------------------------------------------
+    # 复盘 → 简历候选 / 修改提案（只生成，不写入）
+    # ------------------------------------------------------------------
+    def candidates(
+        self, session_id: str, interview_id: str, document: ResumeDocument
+    ) -> list[dict]:
+        """按**当前**简历重新计算候选：同一场面试，简历改了，映射也要跟着变。"""
+        session = self._require(session_id, interview_id)
+        if session.report is None:
+            raise errors.DomainError("report_not_ready", "还没有完成所有主题，无法生成简历候选", status=409)
+        return build_resume_candidates(session, document)
+
+    def propose(
+        self,
+        session_id: str,
+        interview_id: str,
+        *,
+        document: ResumeDocument,
+        items: list[CandidatePick],
+        request_id: str = "",
+    ) -> dict[str, Any]:
+        """把用户选中的候选组装成一份 `ChangeProposal`，并挂到一个待确认的 run 上。
+
+        关键点：
+        - **不写简历**：这里只创建提案，真正的写入仍由 `POST /runs/{id}/decisions` 完成；
+        - 文本必须来自候选原句或用户自己的编辑，服务端只做字段白名单/长度/纯文本校验；
+        - 版本与哈希绑定在用户提交的这份简历上，提案生成后简历再改就会 409。
+        """
+        session = self._require(session_id, interview_id)
+        if session.report is None:
+            raise errors.DomainError("report_not_ready", "还没有完成所有主题，无法生成修改提案", status=409)
+        if self.runs is None:  # pragma: no cover - 装配缺失时明确失败，不静默写入
+            raise errors.DomainError("proposal_unavailable", "提案服务未装配，请重启服务", status=503)
+
+        candidates = build_resume_candidates(session, document)
+        by_id = {item["candidateId"]: item for item in candidates}
+        skipped: list[dict] = []
+        grouped: dict[tuple[str, str], dict] = {}
+
+        for pick in items:
+            candidate = by_id.get(pick.candidateId)
+            if candidate is None:
+                skipped.append(
+                    {
+                        "candidateId": pick.candidateId,
+                        "reason": "这条候选在当前简历上已经对不上（可能已改过简历），请刷新复盘后重新选择",
+                    }
+                )
+                continue
+            module_id = pick.moduleId or candidate.get("moduleId")
+            field = pick.field or candidate.get("field")
+            if not module_id or not field:
+                skipped.append(
+                    {
+                        "candidateId": pick.candidateId,
+                        "reason": "还没选目标模块/字段，这条只作为素材展示，没有生成写入提案",
+                    }
+                )
+                continue
+            module = document.module(module_id)
+            if module is None:
+                skipped.append({"candidateId": pick.candidateId, "reason": "目标模块在当前简历里不存在"})
+                continue
+            spec = get_spec(module.type)
+            fspec = spec.field(field)
+            if fspec is None or fspec.kind == "image":
+                skipped.append(
+                    {"candidateId": pick.candidateId, "reason": f"「{spec.zh}」没有可写入的字段 {field}"}
+                )
+                continue
+            if field not in WRITABLE_TEXT_FIELDS or fspec.policy not in {"guarded", "open"}:
+                skipped.append(
+                    {
+                        "candidateId": pick.candidateId,
+                        "reason": f"「{fspec.label}」属于硬事实或资源字段，AI 不能写入；需要你在工作台手动改",
+                    }
+                )
+                continue
+
+            raw_text = pick.text if pick.text is not None else candidate["suggestedText"]
+            text = assert_plain_text(str(raw_text).strip(), where="面试补充内容")
+            if not text:
+                skipped.append({"candidateId": pick.candidateId, "reason": "内容为空，未生成提案"})
+                continue
+            if text == str(module.data.get(field) or "").strip():
+                skipped.append({"candidateId": pick.candidateId, "reason": "与简历当前内容一致，无需修改"})
+                continue
+
+            key = (module_id, field)
+            if key in grouped:
+                entry = grouped[key]
+                if text not in entry["text"]:
+                    entry["text"] = f"{entry['text'].rstrip()}\n{text}".strip()
+                entry["turnIds"].append(candidate["turnId"])
+                entry["quotes"].append(candidate["quote"])
+            else:
+                grouped[key] = {
+                    "moduleId": module_id,
+                    "field": field,
+                    "moduleType": module.type,
+                    "text": text,
+                    "turnIds": [candidate["turnId"]],
+                    "quotes": [candidate["quote"]],
+                }
+
+        operations: list[ReplaceFieldOp] = []
+        evidence: list[dict] = []
+        for (module_id, field), entry in grouped.items():
+            module = document.module(module_id)
+            if module is None:
+                skipped.append({"candidateId": module_id, "reason": "目标模块在处理过程中消失了"})
+                continue
+            spec = get_spec(module.type)
+            fspec = spec.field(field)
+            if fspec is None:
+                continue
+            if len(entry["text"]) > fspec.max_length:
+                skipped.append(
+                    {
+                        "candidateId": ",".join(entry["turnIds"]),
+                        "reason": f"合并后的内容超过「{fspec.label}」的 {fspec.max_length} 字上限，请删减后重试",
+                    }
+                )
+                continue
+            operations.append(
+                ReplaceFieldOp(
+                    moduleId=module_id,
+                    field=field,
+                    before=str(module.data.get(field) or ""),
+                    after=entry["text"],
+                    reason=f"面试复盘：来自第 {len(evidence) + 1} 条候选（{spec.zh} · {fspec.label}）",
+                    factIds=[],
+                )
+            )
+            evidence.append(
+                {
+                    "kind": "interview",
+                    "interviewId": session.id,
+                    "turnIds": entry["turnIds"],
+                    "quotes": entry["quotes"][:3],
+                }
+            )
+
+        if not operations:
+            raise errors.DomainError(
+                "no_proposal_items",
+                "没有可写入的建议：先选好目标模块并确认内容，再生成提案",
+                status=409,
+                details={"skipped": skipped},
+            )
+
+        proposal = ChangeProposal(
+            resumeId=document.id,
+            baseRevision=document.revision,
+            baseHash=document.content_hash(),
+            intent="interview_writeback",
+            summary=f"来自面试复盘：{len(operations)} 处补充，逐项确认后才会写入",
+            operations=operations,  # type: ignore[arg-type]
+            evidence=evidence,
+        )
+        record = self.runs.open_proposal(
+            session_id, document, proposal, request_id=request_id
+        )
+        return {
+            "runId": record.id,
+            "status": record.status,
+            "proposal": proposal.model_dump(mode="json"),
+            "skipped": skipped,
+            "note": "提案不会自动写入：勾选后点「采纳选中项」才应用；拒绝则简历保持不变。",
+        }
 
     # ------------------------------------------------------------------
     async def _ask_next(
@@ -335,8 +525,17 @@ class InterviewService:
             "notes": [n.model_dump(mode="json") for n in session.notes],
             "maxFollowUps": MAX_FOLLOW_UPS_PER_TOPIC,
             "topics": [{"id": t["id"], "name": t["name"]} for t in TOPIC_BANK],
-            #: 评分维度的中文名，界面据此把 clarity 这类 key 翻成人话
-            "rubric": [{"key": d["key"], "name": d["name"], "hint": d["hint"]} for d in RUBRIC_DIMENSIONS],
+            #: 评分维度的中文名与标准，界面据此把 clarity 这类 key 翻成人话
+            "rubric": [
+                {
+                    "key": d["key"],
+                    "name": d["name"],
+                    "hint": d["hint"],
+                    "criterion": d["criterion"],
+                    "technical": d.get("technical") == "1",
+                }
+                for d in RUBRIC_DIMENSIONS
+            ],
             "report": session.report.model_dump(mode="json") if session.report else None,
         }
 

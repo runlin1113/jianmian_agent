@@ -249,6 +249,7 @@
         </div>
 
         <div class="result-block" id="ivReport"></div>
+        <div class="result-block" id="ivWriteback"></div>
       </div>
     </section>
 
@@ -257,8 +258,29 @@
       <div class="simple-inner">
         <header class="simple-head">
           <h2>岗位调研</h2>
-          <p>对照检索到的岗位样本与你的原文，给三档证据结论；样本少时会明确说明，不当作市场结论。</p>
+          <p>粘贴一份真实的 JD，逐条看你现在的简历对得上哪些、还缺哪些原文证据；结论只针对这份 JD 与当前简历，不是录用概率。</p>
         </header>
+
+        <div class="iv-card">
+          <div class="iv-card-head">
+            <b>具体岗位描述 · JD</b>
+            <span class="muted" id="jdMeta">至少 20 字，最多 4000 字</span>
+          </div>
+          <label class="field">
+            <span>把招聘启事里的「岗位职责 / 任职要求」按行贴进来</span>
+            <textarea id="jdText" rows="7" maxlength="4000"
+              placeholder="例如：&#10;1. 熟悉 Python，了解 Flask / Django&#10;2. 有 MySQL 索引优化的实践经验&#10;3. 熟悉 Docker 部署与 CI/CD&#10;4. 良好的沟通能力，能推动跨团队协作"></textarea>
+          </label>
+          <p class="hint">只分析你贴的这份 JD 与当前简历文本；不抓取招聘网站、不建立职位库，也不会把本地样本说成市场统计。</p>
+          <div class="row-actions">
+            <button class="agent-btn" id="jdMatchBtn" type="button">对照这份 JD</button>
+            <button class="tool" id="jdClearBtn" type="button">清空</button>
+          </div>
+        </div>
+        <div class="result-block" id="jdResult"></div>
+
+        <h3 class="sub-head">或者：用本地岗位样本对照</h3>
+        <p class="hint">这条路径只看课程种子样本里的技能词，样本少时会明确说明，不代表市场结论。</p>
         <div class="field-row">
           <label class="field">
             <span>目标岗位</span>
@@ -268,7 +290,7 @@
             <span>城市（可选）</span>
             <input id="cityInput" type="text" placeholder="例如 杭州" maxlength="40" />
           </label>
-          <button class="agent-btn" id="matchBtn" type="button">分析匹配度</button>
+          <button class="tool" id="matchBtn" type="button">分析样本匹配度</button>
         </div>
         <div class="result-block" id="jobResult"></div>
       </div>

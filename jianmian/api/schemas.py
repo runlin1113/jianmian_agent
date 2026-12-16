@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..application.interviews import CandidatePick
 from ..application.runs import Decision, RunStart
 
 
@@ -32,6 +33,32 @@ class JobMatchIn(BaseModel):
     document: dict[str, Any]
     city: str = Field(default="", max_length=40)
     limit: int = Field(default=5, ge=1, le=10)
+
+
+class JdMatchIn(BaseModel):
+    """粘贴 JD 做逐条对照。长度与字段在这里先挡一层，业务校验再给可读提示。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    targetJob: str = Field(default="", max_length=80)
+    role: str = Field(default="", max_length=60)
+    city: str = Field(default="", max_length=40)
+    jd: str = Field(min_length=1, max_length=4000)
+    document: dict[str, Any]
+
+
+class InterviewCandidatesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: 浏览器里的当前简历；候选映射要按它算，而不是按面试时的旧版本
+    document: dict[str, Any]
+
+
+class InterviewProposalIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document: dict[str, Any]
+    items: list[CandidatePick] = Field(min_length=1, max_length=8)
 
 
 class InterviewStartIn(BaseModel):
@@ -82,8 +109,11 @@ __all__ = [
     "Decision",
     "SessionOut",
     "JobMatchIn",
+    "JdMatchIn",
     "InterviewStartIn",
     "InterviewAnswerIn",
+    "InterviewCandidatesIn",
+    "InterviewProposalIn",
     "MemoryConfirmIn",
     "MemoryExtractIn",
     "ForgetPlanIn",

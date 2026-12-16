@@ -1,18 +1,33 @@
-"""岗位匹配用例（M11 的非编排部分）。
+"""岗位匹配用例（M10）。
 
-结论必须可追溯：每个技能都带"简历里的原句"与"哪条岗位样本提到它"，
-样本不足时显式说明，不包装成市场结论。
+两条路径刻意分开，不要合并成一条：
+
+- `match`：对本地岗位种子样本做技能匹配，结论只描述这批样本；
+- `match_jd`：对用户粘贴的一份具体 JD 做逐条对照，结论只描述这份 JD 与当前简历。
+
+`match_jd` 的模型只参与「把一行要求拆成更准的关键词」，拆完必须能回查 JD 原文；
+分类、引用与建议都由确定性代码完成，模型失败时退回规则，不影响可用性。
 """
 
 from __future__ import annotations
 
+from ..domain.jd import (
+    JdMatchReport,
+    build_report as build_jd_report,
+    merge_terms,
+    split_jd_requirements,
+    validate_jd_input,
+    validate_model_requirements,
+)
 from ..domain.jobs import (
     DEFAULT_DISCLAIMER,
     MatchReport,
     SkillHit,
     classify_skill,
 )
+from ..domain import errors
 from ..domain.resume import ResumeDocument
+from ..ports.model import ModelRequest, estimate_tokens
 from .container import AppContainer
 
 
@@ -62,3 +77,104 @@ class JobService:
             fallbackUsed=True,
             suggestions=[hit.suggestion for hit in hits if hit.suggestion][:6],
         )
+
+    async def match_jd(
+        self,
+        *,
+        target_job: str,
+        jd: str,
+        document: ResumeDocument,
+        city: str = "",
+        role: str = "",
+        byok_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+    ) -> JdMatchReport:
+        cleaned = validate_jd_input(jd)
+        lines = split_jd_requirements(cleaned)
+        if not lines:
+            raise errors.contract_error(
+                "这段 JD 里没有可对照的具体要求：请把「岗位职责 / 任职要求」原文按行贴进来，"
+                "至少包含一条完整要求",
+                field="jd",
+            )
+
+        accepted, model_state = await self._model_terms(
+            cleaned, lines, target_job, byok_key=byok_key, provider=provider, model=model
+        )
+        requirements = merge_terms(lines, accepted)
+
+        if model_state == "used":
+            method = "rules+model"
+            note = (
+                "模型只参与把这些要求拆成更细的关键词；每条要求和术语都已回查 JD 原文，"
+                "对照结论、状态与引用由确定性规则给出。"
+            )
+        elif model_state == "rejected":
+            method = "rules"
+            note = "模型给出的拆解无法在 JD 原文里定位，已整条丢弃，本次改用规则拆解。"
+        elif model_state == "empty":
+            method = "rules"
+            note = "模型本次没有返回可用的拆解，已改用规则拆解；结论不受影响。"
+        else:
+            method = "rules"
+            note = "本次按行与关键词做规则拆解（离线模式或模型不可用时同样可用）。"
+
+        return build_jd_report(
+            targetJob=target_job or role,
+            role=role,
+            city=city,
+            jd_text=cleaned,
+            requirements=requirements,
+            document=document,
+            method=method,  # type: ignore[arg-type]
+            model_note=note,
+        )
+
+    # ------------------------------------------------------------------
+    async def _model_terms(
+        self,
+        jd_text: str,
+        lines: list[str],
+        target_job: str,
+        *,
+        byok_key: str | None,
+        provider: str | None = None,
+        model: str | None = None,
+    ) -> tuple[list[dict], str]:
+        """返回 (通过校验的拆解, 状态)。
+
+        状态用于向用户解释「这次到底用没用模型」，而不是把失败说成成功。
+        """
+        try:
+            adapter = self.container.model_for(byok_key, provider, model)
+        except Exception:
+            return [], "unavailable"
+        budget = self.container.budget_for(byok=bool(byok_key))
+        payload = "\n".join(lines)
+        estimated = estimate_tokens(payload) + 600
+        lease = budget.reserve("jd", estimated)
+        if lease is None:
+            return [], "unavailable"
+        try:
+            result = await adapter.generate(
+                ModelRequest(
+                    task="jd_extract",
+                    inputs={"target_job": target_job, "jd": payload, "lines": payload},
+                    maxTokens=600,
+                )
+            )
+        except Exception:
+            budget.release(lease)
+            return [], "unavailable"
+        if not result.ok or not isinstance(result.structured, dict):
+            budget.settle(lease, 0)
+            return [], "unavailable"
+        budget.settle(lease, result.usage.totalTokens or estimated)
+        raw_entries = result.structured.get("requirements")
+        accepted = validate_model_requirements(result.structured, jd_text, lines=lines)
+        if accepted:
+            return accepted, "used"
+        if isinstance(raw_entries, list) and raw_entries:
+            return [], "rejected"
+        return [], "empty"

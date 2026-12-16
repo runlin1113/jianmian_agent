@@ -24,7 +24,10 @@ from .schemas import (
     Decision,
     ForgetPlanIn,
     InterviewAnswerIn,
+    InterviewCandidatesIn,
+    InterviewProposalIn,
     InterviewStartIn,
+    JdMatchIn,
     JobMatchIn,
     MemoryConfirmIn,
     MemoryExtractIn,
@@ -278,6 +281,24 @@ async def match_job(request: Request, payload: JobMatchIn) -> dict[str, Any]:
     return report.model_dump(mode="json")
 
 
+@router.post("/jobs/jd")
+async def match_jd(request: Request, payload: JdMatchIn) -> dict[str, Any]:
+    """对用户粘贴的 JD 做逐条对照；不抓取招聘网站，不保存 JD。"""
+    document = validate_document(payload.document)
+    byok_key, provider, model = _model_choice(request)
+    report = await _services(request).jobs.match_jd(
+        target_job=payload.targetJob,
+        role=payload.role,
+        jd=payload.jd,
+        document=document,
+        city=payload.city,
+        byok_key=byok_key,
+        provider=provider,
+        model=model,
+    )
+    return report.model_dump(mode="json")
+
+
 # ----------------------------------------------------------------------
 # 面试
 # ----------------------------------------------------------------------
@@ -342,6 +363,36 @@ async def interview_report(request: Request, interview_id: str) -> dict[str, Any
     services = _services(request)
     report = services.interviews.report(session_id(request), interview_id)
     return report.model_dump(mode="json")
+
+
+@router.post("/interviews/{interview_id}/candidates")
+async def interview_candidates(
+    request: Request, interview_id: str, payload: InterviewCandidatesIn
+) -> dict[str, Any]:
+    """按当前简历重算「可补进简历」的候选；只读，不写简历。"""
+    document = validate_document(payload.document)
+    candidates = _services(request).interviews.candidates(
+        session_id(request), interview_id, document
+    )
+    return {
+        "candidates": candidates,
+        "note": "候选来自你在本场面试里的原话；未确认、未生成提案之前不会改动简历。",
+    }
+
+
+@router.post("/interviews/{interview_id}/proposals")
+async def interview_proposals(
+    request: Request, interview_id: str, payload: InterviewProposalIn
+) -> dict[str, Any]:
+    """生成待确认的简历修改提案；应用仍走 /runs/{id}/decisions。"""
+    document = validate_document(payload.document)
+    return _services(request).interviews.propose(
+        session_id(request),
+        interview_id,
+        document=document,
+        items=payload.items,
+        request_id=getattr(request.state, "request_id", ""),
+    )
 
 
 # ----------------------------------------------------------------------

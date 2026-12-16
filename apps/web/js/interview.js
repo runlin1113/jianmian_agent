@@ -22,9 +22,10 @@ const RESUME_CACHE_KEY = "jianmian_interview_v1";
 const SETUP_KEY = "jianmian_interview_setup_v1";
 
 export class Interview {
-  constructor({ api, store, els }) {
+  constructor({ api, store, specs, els }) {
     this.api = api;
     this.store = store;
+    this.specs = specs || {};
     this.els = els;
     this.session = null;
     this.nodes = new Map();
@@ -32,6 +33,9 @@ export class Interview {
     this.source = "local";
     this.busy = false;
     this.voiceOn = false;
+    this.candidates = [];
+    this.candidateNodes = new Map();
+    this.proposalState = null;
 
     this.els.startBtn.addEventListener("click", () => this.start());
     this.els.sendBtn.addEventListener("click", () => this.send());
@@ -377,6 +381,7 @@ export class Interview {
         this.showAnswer(false);
         this.setSaying("面试结束，复盘在下面。");
         this.renderReport(result.report);
+        this.loadCandidates();
         localStorage.removeItem(RESUME_CACHE_KEY);
         toast("面试完成，已生成复盘");
       } else {
@@ -428,13 +433,21 @@ export class Interview {
     if (!saved || !saved.interviewId) return;
     try {
       const session = await this.api.get(`/api/interviews/${saved.interviewId}`);
-      if (!session || session.state === "finished") {
+      if (!session) {
         localStorage.removeItem(RESUME_CACHE_KEY);
         return;
       }
       this.session = session;
       this.enterCall(session);
       this.renderAll(session);
+      if (session.state === "finished") {
+        localStorage.removeItem(RESUME_CACHE_KEY);
+        this.showAnswer(false);
+        this.setSaying("这一场面试已经结束，复盘在下面。");
+        this.renderReport(session.report);
+        this.loadCandidates();
+        return;
+      }
       const last = session.turns?.at(-1);
       if (last) {
         // 最后一问已经渲染过，只补一句提示，避免重复
@@ -450,21 +463,53 @@ export class Interview {
   // ------------------------------------------------------------ 复盘
   renderReport(report) {
     if (!report) return;
-    const names = Object.fromEntries((this.session?.rubric || []).map((r) => [r.key, r.name]));
-    const scores = (report.scores || []).map((item) =>
-      el("div", { class: "hit" }, [
-        el("div", { class: "hit-head" }, [
-          el("strong", { text: names[item.dimension] || item.dimension || "维度" }),
-          el("span", { class: "badge badge-partial", text: `${item.score ?? "-"} / 5` }),
-        ]),
-        item.basis ? el("span", { class: "evidence", text: "依据：" + item.basis }) : null,
-        item.advice ? el("div", { class: "op-reason", text: "练习建议：" + item.advice }) : null,
-      ])
+    const meta = Object.fromEntries(
+      (report.dimensions || this.session?.rubric || []).map((item) => [item.key, item])
     );
+    const scores = (report.scores || []).map((item) => {
+      const info = meta[item.dimension] || {};
+      const insufficient = item.insufficient || item.score === null || item.score === undefined;
+      const badge = el("span", {
+        class: `badge ${insufficient ? "badge-missing" : item.score >= 4 ? "badge-matched" : "badge-partial"}`,
+        text: insufficient ? "证据不足" : `${item.score} / 5`,
+      });
+      const evidence = (item.evidence || []).length
+        ? el(
+            "div",
+            { class: "evidence-list" },
+            (item.evidence || []).map((ev) =>
+              el("div", { class: "evidence-quote" }, [
+                el("b", { text: `第 ${ev.turnIndex || "?"} 轮回答` }),
+                el("span", { text: "：" + ev.quote }),
+              ])
+            )
+          )
+        : el("span", { class: "evidence", text: "本次回答里没有找到可引用的原句" });
+      return el("div", { class: "hit" }, [
+        el("div", { class: "hit-head" }, [
+          el("strong", { text: item.name || info.name || item.dimension || "维度" }),
+          badge,
+          item.confidence === "low" && !insufficient
+            ? el("span", { class: "badge badge-partial", text: "低置信" })
+            : null,
+        ]),
+        item.criterion || info.criterion
+          ? el("p", { class: "scale-criterion", text: "标准：" + (item.criterion || info.criterion) })
+          : null,
+        item.basis ? el("span", { class: "evidence", text: "本次依据：" + item.basis }) : null,
+        evidence,
+        item.note ? el("p", { class: "jd-note", text: item.note }) : null,
+        item.advice ? el("div", { class: "op-reason", text: "下一场可以试：" + item.advice }) : null,
+      ]);
+    });
     const notes = (report.highlights || []).map((text) => el("p", { class: "hint", text: "· " + text }));
     const gaps = (report.gaps || []).map((text) => el("p", { class: "hint", text: "· " + text }));
     this.els.report.replaceChildren(
       el("h3", { class: "sub-head", text: "复盘（面试结束后才出现，不影响提问）" }),
+      el("p", {
+        class: "hint",
+        text: "每一项都给出评分标准与你的原句；证据不足时不会硬打分。分数只描述这几段回答，不是录用概率或能力认证。",
+      }),
       el("div", { class: "hit-list" }, scores),
       notes.length ? el("h3", { class: "sub-head", text: "说得好的地方" }) : null,
       ...notes,
@@ -474,4 +519,313 @@ export class Interview {
     );
     this.els.report.scrollIntoView({ block: "nearest" });
   }
+
+  // ------------------------------------------------------------ 复盘 → 简历
+  moduleTitle(module) {
+    const spec = this.specs?.[module.type];
+    const field = spec?.titleField;
+    const value = field ? String(module.data?.[field] || "").trim() : "";
+    if (value) return value;
+    for (const item of spec?.fields || []) {
+      const text = String(module.data?.[item.name] || "").trim();
+      if (text && item.kind !== "image") return text.slice(0, 18);
+    }
+    return spec?.zh || module.type;
+  }
+
+  editableTargets() {
+    const out = [];
+    for (const module of this.store.doc.modules || []) {
+      const spec = this.specs?.[module.type];
+      if (!spec) continue;
+      for (const field of spec.fields || []) {
+        if (!["desc", "eval", "skills", "course", "level"].includes(field.name)) continue;
+        if (!["guarded", "open"].includes(field.policy)) continue;
+        out.push({
+          value: `${module.id}::${field.name}`,
+          label: `${spec.zh} · ${this.moduleTitle(module)} · ${field.label}`,
+        });
+      }
+    }
+    return out;
+  }
+
+  async loadCandidates() {
+    if (!this.session?.interviewId) return;
+    if (!this.els.writeback) return;
+    this.candidates = [];
+    this.candidateNodes = new Map();
+    this.proposalState = null;
+    this.els.writeback.replaceChildren(
+      el("p", { class: "hint", text: "正在整理这场面试里可以补进简历的内容…" })
+    );
+    try {
+      const result = await this.api.post(`/api/interviews/${this.session.interviewId}/candidates`, {
+        document: this.store.doc,
+      });
+      this.candidates = result.candidates || [];
+      this.renderCandidates(result.note);
+    } catch (err) {
+      this.els.writeback.replaceChildren(
+        el("p", { class: "hint", text: "读取面试素材失败：" + err.message })
+      );
+    }
+  }
+
+  renderCandidates(note) {
+    if (!this.candidates.length) {
+      this.els.writeback.replaceChildren(
+        el("h3", { class: "sub-head", text: "把面试里的细节补回简历" }),
+        el("p", {
+          class: "hint",
+          text: "这场面试里没有识别到可以补进简历的具体内容。可以再答一轮带动作和结果的例子，或直接在工作台手改。",
+        })
+      );
+      return;
+    }
+    const targets = this.editableTargets();
+    const cards = this.candidates.map((candidate) => {
+      const checkbox = el("input", { type: "checkbox", checked: true });
+      const select = candidate.needsTarget
+        ? el(
+            "select",
+            { class: "select-field" },
+            [
+              el("option", { value: "", text: "先选目标模块/字段（不选则只作素材）" }),
+              ...targets.map((target) => el("option", { value: target.value, text: target.label })),
+            ]
+          )
+        : el("span", {
+            class: "evidence",
+            text: `目标：${candidate.moduleLabel || candidate.moduleType || ""} · ${candidate.fieldLabel || candidate.field || ""}`,
+          });
+      const textarea = el("textarea", {
+        class: "candidate-text",
+        rows: "3",
+        maxlength: "2000",
+      });
+      textarea.value = candidate.suggestedText || candidate.text;
+      if (candidate.needsTarget && select.tagName === "SELECT") {
+        // 选了目标之后，编辑框显示「该字段写入后的完整内容」，避免误以为会覆盖原文
+        select.addEventListener("change", () => {
+          const raw = select.value;
+          if (!raw) {
+            textarea.value = candidate.text;
+            return;
+          }
+          const [moduleId, field] = raw.split("::");
+          const module = (this.store.doc.modules || []).find((item) => item.id === moduleId);
+          const current = String(module?.data?.[field] || "").trim();
+          textarea.value = current ? `${current}\n${candidate.text}` : candidate.text;
+        });
+      }
+      const precheck = el("p", {
+        class: "jd-note",
+        text: candidate.precheck?.ok
+          ? ""
+          : "事实守卫提示：" + (candidate.precheck?.violations || []).map((v) => v.detail).join("；"),
+      });
+      if (!candidate.precheck?.ok) precheck.classList.add("is-warn");
+      const node = el("div", { class: "hit iv-candidate" }, [
+        el("div", { class: "hit-head" }, [
+          checkbox,
+          el("strong", { text: `第 ${candidate.turnIndex} 轮 · ${this.topicName(candidate.topicId)}` }),
+          el("span", { class: `badge badge-${candidate.confidence === "high" ? "matched" : "partial"}`, text: candidate.confidence === "high" ? "可定位" : "需选目标" }),
+        ]),
+        el("div", { class: "evidence-quote" }, [
+          el("b", { text: "你的原话" }),
+          el("span", { text: "：" + candidate.quote }),
+        ]),
+        select,
+        el("span", { class: "evidence", text: "写入该字段后的完整内容（可改）" }),
+        textarea,
+        precheck,
+        el("p", { class: "jd-note", text: candidate.reason || "" }),
+      ]);
+      this.candidateNodes.set(candidate.candidateId, { checkbox, select, textarea });
+      return node;
+    });
+
+    const generate = el("button", {
+      class: "agent-btn",
+      type: "button",
+      text: "生成修改提案（勾选项）",
+      onclick: () => this.generateProposals(),
+    });
+
+    this.els.writeback.replaceChildren(
+      el("h3", { class: "sub-head", text: "把面试里的细节补回简历" }),
+      el("p", {
+        class: "hint",
+        text: note || "候选全部来自你的回答原话；选好目标字段、改好措辞后先生成提案，再逐项确认。",
+      }),
+      el("div", { class: "hit-list" }, cards),
+      el("div", { class: "row-actions" }, [generate]),
+      el("p", {
+        class: "disclaimer",
+        text: "不会自动写入简历：必须生成提案并点「采纳选中项」；数字/日期如果简历里没有，事实守卫会拦下。",
+      })
+    );
+  }
+
+  topicName(topicId) {
+    return (this.session?.topics || []).find((topic) => topic.id === topicId)?.name || "面试回答";
+  }
+
+  async generateProposals() {
+    if (this.busy) return;
+    const items = [];
+    for (const [candidateId, node] of this.candidateNodes) {
+      if (!node.checkbox.checked) continue;
+      const raw = node.select && node.select.tagName === "SELECT" ? node.select.value : "";
+      const [moduleId, field] = raw ? raw.split("::") : ["", ""];
+      items.push({
+        candidateId,
+        ...(moduleId ? { moduleId, field } : {}),
+        text: node.textarea.value.trim(),
+      });
+    }
+    if (!items.length) {
+      toast("至少勾选一条想补进简历的内容", "warn");
+      return;
+    }
+    this.busy = true;
+    try {
+      const result = await this.api.post(`/api/interviews/${this.session.interviewId}/proposals`, {
+        document: this.store.doc,
+        items,
+      });
+      this.renderProposal(result);
+    } catch (err) {
+      if (err.code === "no_proposal_items") {
+        const reasons = (err.details?.skipped || []).map((item) => item.reason).join("；");
+        toast(reasons || err.message, "warn");
+      } else {
+        toast(err.message || "生成提案失败", "error");
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  renderProposal(result) {
+    const proposal = result.proposal || {};
+    const ops = proposal.operations || [];
+    const checks = [];
+    const list = el("div", { class: "msg-card-body" });
+    ops.forEach((op) => {
+      const checkbox = el("input", { type: "checkbox", checked: true });
+      checks.push(checkbox);
+      list.append(
+        el("label", { class: "op" }, [
+          checkbox,
+          el("div", { class: "op-diff" }, [
+            el("div", { class: "op-label", text: opLabel(op, this.store.doc, this.specs) }),
+            el("div", { class: "op-before", text: op.before || "（原来为空）" }),
+            el("div", { class: "op-after", text: op.after || "" }),
+            op.reason ? el("div", { class: "op-reason", text: op.reason }) : null,
+          ]),
+        ])
+      );
+    });
+    const skipped = (result.skipped || []).filter((item) => item.reason);
+    if (skipped.length) {
+      list.append(
+        el("p", { class: "hint", text: "没有生成提案的条目：" + skipped.map((item) => item.reason).join("；") })
+      );
+    }
+    const accept = el("button", {
+      class: "agent-btn",
+      type: "button",
+      text: "采纳选中项",
+      onclick: () => this.acceptProposal(result.runId, ops, checks, card),
+    });
+    const reject = el("button", {
+      class: "tool",
+      type: "button",
+      text: "全部放弃",
+      onclick: () => this.rejectProposal(result.runId, card),
+    });
+    const card = el("div", { class: "msg-card iv-proposal" }, [
+      el("div", { class: "msg-card-head", text: proposal.summary || "面试复盘修改提案" }),
+      list,
+      el("p", { class: "hint", text: "提案 30 分钟内有效；如果你在别处改过简历，需要重新生成。" }),
+      el("div", { class: "msg-card-foot" }, [accept, reject]),
+    ]);
+    this.proposalState = { runId: result.runId, ops };
+    this.els.writeback.append(card);
+    card.scrollIntoView({ block: "nearest" });
+  }
+
+  async acceptProposal(runId, ops, checks, card) {
+    if (this.busy) return;
+    const indexes = ops.map((_, index) => index).filter((index) => checks[index].checked);
+    if (ops.length && !indexes.length) {
+      toast("至少选择一项", "warn");
+      return;
+    }
+    this.busy = true;
+    try {
+      const result = await this.api.post(`/api/runs/${runId}/decisions`, {
+        kind: "proposal",
+        action: "accept",
+        document: this.store.doc,
+        opIndexes: ops.length ? indexes : null,
+      });
+      if (result.applied && result.document) {
+        this.store.replace(result.document, "interview-proposal");
+        const revision = result.revision ?? result.document.revision;
+        toast(`已写入 ${indexes.length} 处，版本 v${revision}`);
+        card.querySelectorAll("button").forEach((button) => {
+          button.disabled = true;
+        });
+        card.append(
+          el("p", {
+            class: "hint",
+            text: "已应用。若还想补别的内容，重新点「生成修改提案」；候选会按新简历重算。",
+          })
+        );
+        (result.warnings || []).forEach((warning) => toast(warning.detail || warning.kind, "warn"));
+      } else {
+        toast("已放弃这批修改，简历没有变化");
+        card.querySelectorAll("button").forEach((button) => {
+          button.disabled = true;
+        });
+      }
+    } catch (err) {
+      if (err.code === "revision_conflict" || err.code === "candidate_mismatch") {
+        toast("简历在生成提案后又被改过，这份提案已失效，请重新生成", "warn");
+      } else if (err.code === "proposal_expired") {
+        toast("提案已过期（30 分钟），请重新生成", "warn");
+      } else if (err.code === "fact_guard_failed") {
+        const details = (err.details?.violations || []).map((item) => item.detail).join("；");
+        toast(details || "这批内容会新增简历里没有的数字或日期，已被事实守卫拦下，请先修改措辞", "error");
+      } else {
+        toast(err.message || "采纳失败", "error");
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async rejectProposal(runId, card) {
+    try {
+      await this.api.post(`/api/runs/${runId}/decisions`, { kind: "proposal", action: "reject" });
+      toast("已放弃这批修改，简历没有变化");
+      card.querySelectorAll("button").forEach((button) => {
+        button.disabled = true;
+      });
+    } catch (err) {
+      toast(err.message || "放弃失败", "error");
+    }
+  }
 }
+
+function opLabel(op, doc, specs) {
+  const module = (doc.modules || []).find((item) => item.id === op.moduleId);
+  const spec = specs?.[module?.type];
+  const field = spec?.fields?.find((item) => item.name === op.field);
+  const moduleName = spec?.zh || module?.type || "简历模块";
+  return `${moduleName} · ${field?.label || op.field || ""}`;
+}
+

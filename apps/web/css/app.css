@@ -867,6 +867,38 @@ input[type="checkbox"] { accent-color: var(--ink); width: 14px; height: 14px; cu
 .hit span.evidence { font-size: 11.5px; color: var(--muted); }
 .disclaimer { font-size: 11.5px; color: var(--muted); line-height: 1.7; border-left: 2px solid var(--line-2); padding-left: 9px; }
 
+/* JD 对齐 / 面试复盘：结论必须能点回原句，所以证据用小块引用，而不是一句概括 */
+.jd-requirement { flex: 1; line-height: 1.55; }
+.evidence-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.evidence-quote {
+  font-size: 11.8px;
+  color: var(--ink-2);
+  line-height: 1.65;
+  border-left: 2px solid var(--line-2);
+  padding-left: 8px;
+  word-break: break-word;
+}
+.evidence-quote b { font-weight: 600; }
+.jd-note { font-size: 11.5px; color: var(--muted); line-height: 1.65; margin: 4px 0 0; }
+.jd-note.is-warn { color: var(--warn); }
+.scale-criterion { font-size: 11.8px; color: var(--ink-2); margin: 2px 0 4px; line-height: 1.65; }
+.select-field,
+.candidate-text {
+  width: 100%;
+  font: inherit;
+  font-size: 12.5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 9px;
+  background: #fff;
+  color: var(--ink);
+  margin-top: 6px;
+}
+.candidate-text { resize: vertical; line-height: 1.7; }
+.iv-candidate { display: flex; flex-direction: column; gap: 4px; }
+.iv-candidate > .hit-head { align-items: flex-start; }
+.iv-proposal { margin-top: 10px; }
+
 .candidate-list { display: flex; flex-direction: column; gap: 8px; }
 .candidate {
   display: grid;

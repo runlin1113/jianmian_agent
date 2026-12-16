@@ -153,12 +153,22 @@ async function boot() {
   jobs = new Jobs({
     api,
     store,
-    els: { jobInput: $("#jobInput"), cityInput: $("#cityInput"), matchBtn: $("#matchBtn"), result: $("#jobResult") },
+    els: {
+      jobInput: $("#jobInput"),
+      cityInput: $("#cityInput"),
+      matchBtn: $("#matchBtn"),
+      result: $("#jobResult"),
+      jdText: $("#jdText"),
+      jdMatchBtn: $("#jdMatchBtn"),
+      jdClearBtn: $("#jdClearBtn"),
+      jdResult: $("#jdResult"),
+    },
   });
 
   interview = new Interview({
     api,
     store,
+    specs,
     els: {
       setup: $("#ivSetup"),
       call: $("#ivCall"),
@@ -190,6 +200,7 @@ async function boot() {
       voiceBtn: $("#ivVoiceBtn"),
       counter: $("#ivCounter"),
       report: $("#ivReport"),
+      writeback: $("#ivWriteback"),
     },
   });
 

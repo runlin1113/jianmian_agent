@@ -630,6 +630,10 @@ class MockModelProvider(ModelProvider):
                 structured = map_blocks(str(inputs.get("blocks", "")))
             elif task == "match_advice":
                 structured = {"advice": inputs.get("advice", [])}
+            elif task == "jd_extract":
+                # 离线适配器不做语义拆词：返回空列表，由服务层退回确定性规则拆解。
+                # 这样演示与测试都走同一条可复现路径，也不会假装懂 JD。
+                structured = {"requirements": [], "note": "mock 不做 JD 语义拆解"}
             elif task == "interview_question":
                 structured = interview_question(
                     str(inputs.get("topic", "项目深挖")),

@@ -28,12 +28,14 @@ class Services:
     @classmethod
     def build(cls, container: AppContainer | None = None) -> "Services":
         container = container or build_container()
+        runs = RunService(container)
         return cls(
             container=container,
-            runs=RunService(container),
+            runs=runs,
             imports=ImportService(container),
             jobs=JobService(container),
-            interviews=InterviewService(container),
+            # 面试回写复用 RunService 的提案决策入口，不新开写简历的通道
+            interviews=InterviewService(container, runs=runs),
             profile=ProfileService(container),
         )
 

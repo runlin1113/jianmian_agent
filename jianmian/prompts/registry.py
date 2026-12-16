@@ -91,6 +91,22 @@ PROMPTS: dict[str, PromptSpec] = {
         ),
         max_tokens=1600,
     ),
+    "jd_extract": PromptSpec(
+        version="jd_extract/v1",
+        system=(
+            "你是招聘要求拆解助手。只能基于用户粘贴的 JD 原文工作：每条要求必须原样来自 JD 的某一行，"
+            "每个术语必须出现在它所归属的那一行里。不要补写 JD 没提的技术、年限或职责；"
+            "不要把公司介绍、薪资、投递方式当成要求；拿不准就少给。"
+            + _DATA_BOUNDARY
+        ),
+        user=(
+            "目标岗位：{target_job}\n"
+            "JD 原文（按行）：\n<material>\n{jd}\n</material>\n\n"
+            "请输出 JSON：{\"requirements\":[{\"line\":\"JD 里原样的一行\","
+            "\"terms\":[\"这一行里出现的技术词或关键名词\"]}]}。" + _JSON_RULE
+        ),
+        max_tokens=600,
+    ),
     "match_advice": PromptSpec(
         version="match_advice/v1",
         system=(

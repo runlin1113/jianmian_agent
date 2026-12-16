@@ -566,6 +566,60 @@ class RunService:
         return state
 
     # ------------------------------------------------------------------
+    # 不跑图、只等确认的提案（面试复盘回写等）
+    # ------------------------------------------------------------------
+    def open_proposal(
+        self,
+        session_id: str,
+        document: ResumeDocument,
+        proposal: ChangeProposal,
+        *,
+        request_id: str = "",
+        intent: str = "interview_writeback",
+    ) -> RunRecord:
+        """把一份已校验的提案挂到一个 awaiting_user 的 run 上。
+
+        刻意**不起后台任务**：没有图要跑，用户确认时仍走 `POST /runs/{id}/decisions`
+        的既有路径（版本/哈希/到期/事实守卫/原子应用都在那里），
+        不为「面试回写」另开一个写简历的入口。
+        """
+        if not proposal.operations:
+            raise errors.contract_error("提案没有可应用的修改项")
+        if proposal.baseRevision != document.revision or proposal.baseHash != document.content_hash():
+            raise errors.version_conflict(proposal.baseRevision, document.revision)
+        if proposal.resumeId and proposal.resumeId != document.id:
+            raise errors.contract_error("提案对应的简历与当前简历不一致，请刷新页面后重试")
+        now = time.time()
+        record = RunRecord(
+            id=opaque_id("run", 6),
+            sessionId=session_id,
+            intent=intent,
+            status="awaiting_user",
+            createdAt=now,
+            updatedAt=now,
+            expiresAt=now + self.settings.run_ttl_seconds,
+            requestId=request_id,
+            resumeRevision=document.revision,
+            documentHash=document.content_hash(),
+            workDocument=document.model_dump(mode="json"),
+            proposal=proposal.model_dump(mode="json"),
+            snapshot={
+                "instruction": "面试复盘回写",
+                "targetJob": document.targetJob,
+                "message": proposal.summary,
+                "evidence": list(proposal.evidence)[:10],
+                "source": intent,
+            },
+        )
+        self.store.create(record)
+        self._emit(
+            record.id,
+            "proposal.ready",
+            {"proposalId": proposal.proposalId, "operations": len(proposal.operations)},
+        )
+        return self.store.get(record.id) or record
+
+    # ------------------------------------------------------------------
     # 查询与维护
     # ------------------------------------------------------------------
     def _require(self, run_id: str, session_id: str) -> RunRecord:

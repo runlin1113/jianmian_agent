@@ -432,8 +432,10 @@ def test_rubric_names_are_exposed_for_the_ui(client, csrf):
         headers=csrf,
     ).json()
     names = {item["key"]: item["name"] for item in body["rubric"]}
-    assert names["clarity"] == "表达清晰度"
-    assert names["relevance"] == "岗位相关性"
+    # rubric-v2：维度名与评分标准一起下发，界面要能解释「这一分按什么给」
+    assert names["clarity"] == "表达结构与清晰度"
+    assert names["relevance"] == "与目标 JD 的相关性"
+    assert all(item["criterion"] for item in body["rubric"])
 
 
 # ---------------------------------------------------------------- 素材引用
@@ -477,8 +479,10 @@ def test_rubric_names_are_exposed_for_the_ui(client, csrf):
         headers=csrf,
     ).json()
     names = {item["key"]: item["name"] for item in body["rubric"]}
-    assert names["clarity"] == "表达清晰度"
-    assert names["relevance"] == "岗位相关性"
+    # rubric-v2：维度名与评分标准一起下发，界面要能解释「这一分按什么给」
+    assert names["clarity"] == "表达结构与清晰度"
+    assert names["relevance"] == "与目标 JD 的相关性"
+    assert all(item["criterion"] for item in body["rubric"])
 
 
 def test_offline_follow_up_quotes_a_whole_clause_not_a_fragment():
