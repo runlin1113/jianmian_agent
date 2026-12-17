@@ -18,10 +18,12 @@ def main() -> int:
 
     host = os.getenv("HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "8000"))
-    provider = os.getenv("JIANMIAN_MODEL_PROVIDER", "mock")
+    provider = os.getenv("JIANMIAN_MODEL_PROVIDER", "deepseek")
     print(f"简面智能体 → http://{host}:{port}/  模型模式：{provider}")
     if provider == "mock":
-        print("  （离线确定性模式：不需要 Key，可跑通全链路；设置 JIANMIAN_MODEL_PROVIDER=deepseek 可切真实模型）")
+        print("  （显式启用的离线测试模式：不代表真实模型回答质量）")
+    elif not os.getenv("JIANMIAN_OWNER_KEY"):
+        print("  （尚未配置服务端模型密钥：请在个人设置填入自带 Key，或设置 JIANMIAN_OWNER_KEY）")
     import uvicorn
 
     uvicorn.run("jianmian.main:app", host=host, port=port, reload=bool(os.getenv("JIANMIAN_RELOAD")))

@@ -99,9 +99,9 @@ class Settings:
                 raise ValueError("生产环境不能使用 mock 模型；请配置供应商并验证真实模型质量")
 
     # ---- 模型 ----
-    # mock：完全离线、确定性、零成本（默认，保证 demo 开箱可跑）
+    # 真实供应商为默认值；离线 mock 必须由部署者显式启用，避免用户误以为答案来自真实模型。
     # deepseek / openai / moonshot / zhipu / qwen / siliconflow / … 见 domain/model_providers.py
-    model_provider: str = field(default_factory=lambda: os.getenv("JIANMIAN_MODEL_PROVIDER", "mock"))
+    model_provider: str = field(default_factory=lambda: os.getenv("JIANMIAN_MODEL_PROVIDER", "deepseek"))
     model_name: str = field(default_factory=lambda: os.getenv("JIANMIAN_MODEL_NAME", "deepseek-chat"))
     model_base_url: str = field(
         default_factory=lambda: os.getenv("JIANMIAN_MODEL_BASE_URL", "https://api.deepseek.com")
@@ -172,6 +172,7 @@ class Settings:
             "env": self.env,
             "modelProvider": self.model_provider,
             "modelName": self.model_name,
+            "ownerModelReady": bool(self.owner_key) or self.model_provider.lower() == "mock",
             "allowByok": self.allow_byok,
             "byokProviders": list(self.byok_providers),
             "allowLocalModel": self.allow_local_model,

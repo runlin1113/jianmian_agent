@@ -13,7 +13,16 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-MemoryKind = Literal["fact", "project", "skill", "preference", "interest", "job_preference"]
+MemoryKind = Literal[
+    "fact", "project", "skill", "preference", "interest", "job_preference",
+    "education", "internship", "campus", "growth", "certification", "basic",
+]
+
+#: 运行时可校验的合法类别集合（模型返回的 kind 必须落在这里，否则回落 fact）。
+MEMORY_KINDS: frozenset[str] = frozenset({
+    "fact", "project", "skill", "preference", "interest", "job_preference",
+    "education", "internship", "campus", "growth", "certification", "basic",
+})
 
 
 class MemoryCandidate(BaseModel):
@@ -70,6 +79,9 @@ class ProfileMemory(BaseModel):
         new.facts.append(candidate.confirm())
         if candidate.kind == "project":
             new.projects.append(candidate.text)
+        elif candidate.kind in {"education", "internship", "campus", "growth", "certification", "basic"}:
+            # New profile dimensions stay canonical in facts; kind is the category.
+            pass
         elif candidate.kind == "job_preference":
             new.jobPreferences.append(candidate.text)
         elif candidate.kind == "preference":
@@ -129,7 +141,10 @@ def filter_by_authorization(
     include_sensitive: bool = False,
 ) -> ProfileMemory:
     """跨会话复用前再过一道授权过滤。"""
-    allowed = allowed_kinds or {"fact", "project", "skill", "preference", "interest", "job_preference"}
+    allowed = allowed_kinds or {
+        "fact", "project", "skill", "preference", "interest", "job_preference",
+        "education", "internship", "campus", "growth", "certification", "basic",
+    }
     facts = [f for f in memory.facts if f.kind in allowed]
     if not include_sensitive:
         facts = [f for f in facts if "身份证" not in f.text and "银行卡" not in f.text]

@@ -15,6 +15,7 @@ from typing import Any
 
 from ..domain import errors
 from ..domain.memory import (
+    MEMORY_KINDS,
     ConfirmedFact,
     ForgetScope,
     MemoryCandidate,
@@ -81,6 +82,7 @@ class ProfileService:
         session_id: str,
         text: str,
         *,
+        category: str = "",
         byok_key: str | None = None,
         provider: str | None = None,
         model: str | None = None,
@@ -91,21 +93,29 @@ class ProfileService:
         adapter = self.container.model_for(byok_key, provider, model)
         budget = self.container.budget_for(byok=bool(byok_key))
         result = await generate_metered(adapter, budget, session_id,
-            ModelRequest(task="memory_extract", inputs={"text": text[:4000]}, maxTokens=500))
+            ModelRequest(task="memory_extract", inputs={"text": text[:4000], "category": category}, maxTokens=500))
         if not result.ok or not result.structured:
             raise errors.upstream_unavailable("模型没有返回可用的记忆候选")
         out: list[MemoryCandidate] = []
-        for raw in (result.structured.get("candidates") or [])[:8]:
+        raw_items = result.structured.get("candidates")
+        if not isinstance(raw_items, list):
+            raw_items = []
+        for raw in raw_items[:8]:
             if not isinstance(raw, dict) or not str(raw.get("text", "")).strip():
                 continue
-            out.append(
-                MemoryCandidate(
+            kind = category or str(raw.get("kind") or "fact").strip()
+            if kind not in MEMORY_KINDS:
+                kind = "fact"  # 模型编了个不存在的类别：不报 500，归到普通事实
+            try:
+                candidate = MemoryCandidate(
                     id=opaque_id("mem", 4),
-                    kind=raw.get("kind", "fact"),
-                    text=str(raw["text"])[:200],
+                    kind=kind,
+                    text=str(raw["text"])[:1000],
                     reason=str(raw.get("reason", ""))[:120],
                 )
-            )
+            except Exception:
+                continue
+            out.append(candidate)
         return out
 
     def context_facts(self, session_id: str, *, job: str = "", limit: int = 8) -> list[str]:

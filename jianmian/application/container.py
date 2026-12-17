@@ -143,7 +143,7 @@ class AppContainer:
     ) -> ModelProvider:
         """返回本次请求应使用的模型适配器。
 
-        优先级：显式 BYOK > 服务端未配真实模型（mock）> 站长 Key。
+        优先级：显式 BYOK > 服务端显式配置的 mock > 站长 Key。
         注意 BYOK **不受** `model_provider=mock` 影响 —— 用户自己的 Key 不该被
         服务端的离线开关挡掉，否则"用我自己的 Key"在默认部署里是个空开关。
         """
@@ -169,7 +169,7 @@ class AppContainer:
                 strict_models=False,
             )
 
-        if (settings.model_provider or "mock").lower() == "mock":
+        if (settings.model_provider or "").lower() == "mock":
             return MockModelProvider()
 
         spec = get_provider(settings.model_provider)
@@ -184,7 +184,7 @@ class AppContainer:
         if not key and not spec.keyless:
             raise errors.DomainError(
                 "model_unavailable",
-                "服务端没有可用模型额度，且未提供你自己的 Key。可以切换到离线模式继续编辑。",
+                "服务端尚未配置模型密钥。请在个人设置填写自带 Key，或由部署管理员配置 JIANMIAN_OWNER_KEY。",
                 status=503,
                 retryable=False,
             )

@@ -96,6 +96,25 @@ def _mount_frontend(app: FastAPI, settings: Settings) -> None:
     if (web_dir / "assets").exists():
         app.mount("/assets", StaticFiles(directory=web_dir / "assets"), name="assets")
 
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    async def web_manifest():
+        manifest = web_dir / "manifest.webmanifest"
+        if not manifest.exists():
+            return JSONResponse(status_code=404, content=None)
+        return FileResponse(manifest, media_type="application/manifest+json")
+
+    @app.get("/sw.js", include_in_schema=False)
+    async def service_worker():
+        # 必须挂在根路径（作用域为 /）；no-cache 让浏览器每次核对是否有新版本
+        sw = web_dir / "sw.js"
+        if not sw.exists():
+            return JSONResponse(status_code=404, content=None)
+        return FileResponse(
+            sw,
+            media_type="text/javascript; charset=utf-8",
+            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+        )
+
     @app.get("/", include_in_schema=False)
     async def home():
         if not index.exists():

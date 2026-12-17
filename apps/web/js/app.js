@@ -103,6 +103,7 @@ async function boot() {
       importJsonBtn: $("#importJsonBtn"),
       jsonInput: $("#jsonInput"),
       memoryText: $("#memoryText"),
+      category: $("#memoryCategory"),
       candidates: $("#memoryCandidates"),
       factList: $("#factList"),
     },
@@ -142,6 +143,8 @@ async function boot() {
     els: {
       dropzone: $("#dropzone"),
       fileInput: $("#fileInput"),
+      manualText: $("#manualImportText"),
+      manualBtn: $("#manualImportBtn"),
       limit: $("#importLimit"),
       error: $("#importError"),
       meta: $("#importMeta"),
@@ -174,6 +177,7 @@ async function boot() {
     els: {
       setup: $("#ivSetup"),
       call: $("#ivCall"),
+      importResumeBtn: $("#ivImportResumeBtn"),
       resumeMeta: $("#ivResumeMeta"),
       resumePreview: $("#ivResumePreview"),
       useLocalBtn: $("#ivUseLocalBtn"),
@@ -212,10 +216,12 @@ async function boot() {
   wireShell(config);
   wireWorkbench();
   wireModals();
+  wireMobile();
 
   initSettings({ api, config, ui, saveUi });
 
   history.onChange(() => renderHistory());
+  $("#historySearch").addEventListener("input", renderHistory);
   renderHistory();
 
   // 恢复最近一段对话
@@ -237,6 +243,7 @@ async function boot() {
   }
   const nav = params.get("nav");
   go(nav && ["workspace", "interview", "research", "archive"].includes(nav) ? nav : "chat");
+  initOnboarding();
 
   const seed = params.get("q") || "";
   if (seed) {
@@ -250,7 +257,9 @@ function go(page) {
   document.body.dataset.nav = page;
   $$(".view").forEach((view) => view.classList.toggle("is-active", view.dataset.page === page));
   $$(".rail-item").forEach((item) => item.classList.toggle("is-active", item.dataset.nav === page));
+  $$(".tab-item").forEach((item) => item.classList.toggle("is-active", item.dataset.tab === page));
   if (page === "workspace") {
+    fitMobilePreview();
     renderAll(store.doc, "nav");
     chat.setFlow(history.messages().length > 0);
   }
@@ -273,12 +282,7 @@ function wireShell(config) {
   $("#logoBtn").addEventListener("click", () => go("chat"));
   $("#backToChatBtn").addEventListener("click", () => go("chat"));
 
-  $("#newChatBtn").addEventListener("click", () => {
-    history.start();
-    chat.restore([]);
-    chat.setFlow(false);
-    go("chat");
-  });
+  $("#newChatBtn").addEventListener("click", startNewChat);
 
   $("#sampleBtn").addEventListener("click", () => {
     store.replace(structuredClone(SAMPLE_DOCUMENT), "sample");
@@ -287,20 +291,75 @@ function wireShell(config) {
   });
 
   $("#attachBtn").addEventListener("click", () => openModal("#importModal"));
+  $("#ivImportResumeBtn")?.addEventListener("click", () => openModal("#importModal"));
 
-  $("#meBtn").addEventListener("click", () => {
-    $("#settingsZoom").textContent = `${Math.round((preview.zoomOverride || 0.75) * 100)}%`;
-    openModal("#settingsModal");
+  $("#meBtn").addEventListener("click", openSettingsModal);
+}
+
+function startNewChat() {
+  history.start();
+  chat.restore([]);
+  chat.setFlow(false);
+  setHistoryOpen(false);
+  go("chat");
+}
+
+function openSettingsModal() {
+  $("#settingsZoom").textContent = `${Math.round((preview.zoomOverride || 0.75) * 100)}%`;
+  openModal("#settingsModal");
+}
+
+// ------------------------------------------------------------------ 移动端外壳（≤1024px）
+function wireMobile() {
+  $$(".tab-item").forEach((item) => item.addEventListener("click", () => go(item.dataset.tab)));
+  $("#mHomeBtn").addEventListener("click", () => go("chat"));
+  $("#mNewChatBtn").addEventListener("click", startNewChat);
+  $("#mSettingsBtn").addEventListener("click", openSettingsModal);
+  $("#mHistoryBtn").addEventListener("click", () => setHistoryOpen(true));
+  $("#mHistoryClose").addEventListener("click", () => setHistoryOpen(false));
+  $("#mHistoryScrim").addEventListener("click", () => setHistoryOpen(false));
+  $("#mHistorySearch").addEventListener("input", renderHistory);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") setHistoryOpen(false);
   });
 }
 
+function setHistoryOpen(open) {
+  const panel = $("#mHistory");
+  const scrim = $("#mHistoryScrim");
+  if (!panel || !scrim) return;
+  document.body.classList.toggle("hist-open", open);
+  scrim.hidden = !open;
+  panel.setAttribute("aria-hidden", open ? "false" : "true");
+}
+
+let mobileFitted = false;
+
+/** 手机竖屏：默认把整张 A4 缩到视口内（只设一次；之后仍可用 − / ＋ 手动缩放）。 */
+function fitMobilePreview() {
+  if (mobileFitted || window.innerWidth > 720) return;
+  const avail = Math.max(280, window.innerWidth - 12);
+  const fit = Math.min(1, Math.max(0.3, Math.floor((avail / 794) * 100) / 100));
+  preview.zoomOverride = fit;
+  preview.container.style.width = `${Math.round(avail / fit)}px`;
+  preview.container.style.transformOrigin = "top left";
+  preview.container.style.marginLeft = "6px";
+  mobileFitted = true;
+}
+
 function renderHistory() {
-  const list = $("#historyList");
-  if (!history.items.length) {
-    list.replaceChildren(el("div", { class: "hist-empty", text: "还没有对话。说一句你的经历，就能开始。" }));
+  paintHistory($("#historyList"), history.search($("#historySearch").value));
+  const mobileList = $("#mHistoryList");
+  if (mobileList) paintHistory(mobileList, history.search($("#mHistorySearch").value));
+}
+
+function paintHistory(list, items) {
+  if (!items.length) {
+    list.replaceChildren(el("div", { class: "hist-empty", text: history.items.length ? "没有匹配的对话" : "还没有对话。说一句你的经历，就能开始。" }));
     return;
   }
-  const nodes = history.items.map((item) => {
+  const nodes = items.map((item) => {
+    const row = el("div", { class: "hist-row" });
     const node = el("button", {
       class: `hist-item${item.id === history.activeId ? " is-active" : ""}`,
       type: "button",
@@ -312,14 +371,83 @@ function renderHistory() {
     node.addEventListener("click", () => {
       const messages = history.open(item.id);
       chat.restore(messages);
+      setHistoryOpen(false);
       go("chat");
     });
-    return node;
+    const remove = el("button", { class: "hist-delete", type: "button", text: "删除", title: "删除这段对话", "aria-label": `删除对话：${item.title || "新对话"}` });
+    remove.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!window.confirm("删除这段对话？此操作无法撤销。")) return;
+      const wasActive = history.activeId === item.id;
+      history.remove(item.id);
+      if (wasActive) chat.restore(history.messages());
+    });
+    row.append(node, remove);
+    return row;
   });
   list.replaceChildren(el("div", { class: "hist-label", text: "对话" }), ...nodes);
 }
 
+function initOnboarding() {
+  const key = "jianmian_onboarding_v1";
+  if (localStorage.getItem(key) === "done") return;
+  const modal = $("#onboarding");
+  const steps = [
+    ["先说经历，或导入旧简历", "在对话里写一段真实经历，也可以点左下角回形针导入 PDF / DOCX；扫描件读不出文字时，粘贴 OCR 或复制的文本走同一条确认流程。"],
+    ["逐条核对再合并", "解析结果先进入待确认候选：每个字段都能改，来源文字就在旁边；你勾选确认后才写入简历，姓名、电话、学校等硬事实不会被自动编造。"],
+    ["修改建议由你拍板", "智能体只生成提案，数字和日期受事实守卫保护；你可以逐项采纳、修改或放弃，采纳前简历不会变。"],
+    ["模拟面试与复盘回写", "面试前先选好用哪份简历；面试间全屏沉浸、按 Esc 可离开。结束后复盘给依据和原句，还能把新细节变成可采纳的简历提案。"],
+    ["岗位对齐与就业信息", "在调研页粘贴 JD 逐条对照简历，或从官方就业平台入口查岗位；档案按经历类型归档，帮你把素材攒起来。"],
+  ];
+  let index = 0;
+  const previous = document.activeElement;
+  const focusables = () => Array.from(modal.querySelectorAll("button, [href], input, select, textarea"))
+    .filter((node) => !node.disabled && !node.hidden && node.offsetParent !== null);
+  const onKey = (event) => {
+    if (modal.hidden) return;
+    if (event.key === "Escape") { event.preventDefault(); finish(); return; }
+    if (event.key !== "Tab") return;
+    const items = focusables();
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  };
+  const finish = () => {
+    localStorage.setItem(key, "done");
+    modal.hidden = true;
+    document.removeEventListener("keydown", onKey);
+    if (previous && typeof previous.focus === "function") previous.focus();
+  };
+  const paint = () => {
+    $("#onboardingStep").textContent = `第 ${index + 1} / ${steps.length} 步`;
+    $("#onboardingTitle").textContent = steps[index][0];
+    $("#onboardingText").textContent = steps[index][1];
+    $("#onboardingSkip").textContent = index === steps.length - 1 ? "关闭" : "跳过引导";
+    $("#onboardingNext").textContent = index === steps.length - 1 ? "开始使用" : "下一步";
+  };
+  $("#onboardingSkip").addEventListener("click", finish);
+  $("#onboardingNext").addEventListener("click", () => index === steps.length - 1 ? finish() : (index += 1, paint()));
+  document.addEventListener("keydown", onKey);
+  paint();
+  modal.hidden = false;
+  $("#onboardingNext").focus();
+}
+
 // ------------------------------------------------------------------ 工作台
+// 桌面端（pywebview）专用：WebView 里打印/导出 PDF 不一定弹窗，给一个回系统浏览器的入口。
+function wireDesktopBridge() {
+  const api = window.pywebview && window.pywebview.api;
+  const btn = $("#openBrowserBtn");
+  if (!api || !btn || btn.dataset.wired) return;
+  if (typeof api.open_in_browser !== "function") return;
+  btn.dataset.wired = "1";
+  btn.hidden = false;
+  btn.addEventListener("click", () => api.open_in_browser());
+}
+window.addEventListener("pywebviewready", wireDesktopBridge);
+
 function wireWorkbench() {
   $("#agentModifyBtn").addEventListener("click", () => {
     const module = editor.selected;
@@ -350,6 +478,7 @@ function wireWorkbench() {
   $("#undoBtn").addEventListener("click", () => store.undo());
   $("#redoBtn").addEventListener("click", () => store.redo());
   $("#printBtn").addEventListener("click", printResume);
+  wireDesktopBridge();
 
   document.addEventListener("keydown", (event) => {
     const mod = event.ctrlKey || event.metaKey;
@@ -462,7 +591,7 @@ function fillSelects(meta, doc) {
 }
 
 function setZoom(value) {
-  const zoom = Math.min(1.2, Math.max(0.5, Math.round(value * 100) / 100));
+  const zoom = Math.min(1.2, Math.max(0.3, Math.round(value * 100) / 100));
   preview.zoomOverride = zoom;
   saveUi({ zoom });
   renderAll(store.doc, "zoom");

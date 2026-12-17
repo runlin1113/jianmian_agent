@@ -331,7 +331,7 @@ class InterviewService:
                 model=model,
                 max_tokens=300,
             )
-            if not question:
+            if not question and self._rule_fallback_allowed(byok_key):
                 question = self._fallback_follow_up(session)
         else:
             question = await self._model_call(
@@ -352,7 +352,7 @@ class InterviewService:
                 model=model,
                 max_tokens=400,
             )
-            if not question:
+            if not question and self._rule_fallback_allowed(byok_key):
                 question = self._fallback_topic_question(session, topic)
         return session.ask(question[:400], resume_refs=refs), question
 
@@ -387,6 +387,10 @@ class InterviewService:
             lines.append(f"问：{turn.question[:120]}\n答：{turn.answer[:300]}")
         return "\n".join(lines)
 
+    def _rule_fallback_allowed(self, byok_key: str | None) -> bool:
+        """只有部署者显式启用离线 mock、且用户没有自带真实 Key 时，才允许规则问题兜底。"""
+        return self.container.settings.model_provider.lower() == "mock" and not byok_key
+
     async def _model_call(
         self,
         task: str,
@@ -397,21 +401,35 @@ class InterviewService:
         provider: str | None = None,
         model: str | None = None,
     ) -> str:
-        """走预算的结构化调用；任何失败都降级为规则问题，不向用户报错。"""
-        try:
-            adapter = self.container.model_for(byok_key, provider, model)
-        except Exception:
-            return ""
+        """走预算的结构化调用；只有显式 mock 模式允许退回规则问题。
+
+        - 未配置密钥 / 预算用尽 → 直接抛出可读的 DomainError，由统一错误契约返回；
+        - 供应商异常或返回空问题 → 转成「面试官模型暂时不可用」的 503，不把上游细节带出网；
+        - 显式 mock（且未带 BYOK）→ 返回空串，由调用方使用确定性演示问题。
+        """
+        fallback = self._rule_fallback_allowed(byok_key)
+        adapter = self.container.model_for(byok_key, provider, model)
         subject = "interview"
         budget = self.container.budget_for(byok=bool(byok_key))
         try:
             result = await generate_metered(adapter, budget, subject,
                 ModelRequest(task=task, inputs=inputs, maxTokens=max_tokens))
-        except Exception:
-            return ""
+        except errors.DomainError:
+            raise
+        except Exception:  # 不把上游/网络异常原文透给用户
+            if fallback:
+                return ""
+            raise errors.upstream_unavailable("面试官模型暂时无法生成问题，请稍后重试")
         if not result.ok or not result.structured:
-            return ""
-        return str(result.structured.get("question") or "").strip()
+            if fallback:
+                return ""
+            raise errors.upstream_unavailable("面试官模型暂时无法生成问题，请稍后重试")
+        question = str(result.structured.get("question") or "").strip()
+        if not question:
+            if fallback:
+                return ""
+            raise errors.upstream_unavailable("面试官模型没有返回可用的面试问题，请稍后重试")
+        return question
 
     def _resume_refs(self, document: ResumeDocument, topic_id: str) -> list[dict]:
         """挑与该主题最相关的 1—2 句原文作追问锚点。

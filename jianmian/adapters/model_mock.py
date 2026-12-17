@@ -364,8 +364,35 @@ def split_action_result(text: str) -> list[str]:
     return groups
 
 
-def polish_text(text: str, *, module_type: str, field: str) -> dict[str, Any]:
-    """安全润色：只做不引入新事实的变换。"""
+_STYLE_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("concise", ("简洁", "精简", "精炼", "简短", "短一点", "压缩", "凝练")),
+    ("clear", ("清晰", "清楚", "易读", "条理", "层次")),
+    ("professional", ("专业", "正式", "规范", "书面")),
+)
+
+
+def _style_mode(instruction: str) -> str:
+    text = instruction or ""
+    for mode, words in _STYLE_WORDS:
+        if any(word in text for word in words):
+            return mode
+    return ""
+
+
+def _split_long_line(line: str) -> list[str]:
+    """把一条长句按逗号拆成短句；只在逗号两侧都有足够内容时拆，不改字。"""
+    parts = [p.strip() for p in re.split(r"[，,](?=[^，,]{6,})", line) if p.strip()]
+    if len(parts) < 2 or any(len(p) < 6 for p in parts):
+        return [line]
+    return [p if p.endswith(("。", "；", "！", "？")) else p + "。" for p in parts]
+
+
+def polish_text(text: str, *, module_type: str, field: str, instruction: str = "") -> dict[str, Any]:
+    """安全润色：只做不引入新事实的变换。
+
+    `instruction` 里的风格词（更简洁 / 更清晰 / 更专业）在离线模式下也给出
+    确定性的可见改进——但只动虚词、句读与排版，不增删数字、日期与经历。
+    """
     raw = _clean(text)
     if not raw:
         return {"after": "", "notes": []}
@@ -377,7 +404,7 @@ def polish_text(text: str, *, module_type: str, field: str) -> dict[str, Any]:
         line = re.sub(r"^[-•*·]\s*", "", line)
         cleaned = strip_filler(line)
         cleaned = re.sub(r"通过使用", "基于", cleaned)
-        cleaned = re.sub(r"使用([A-Za-z][\w.+#-]*)", r"基于\1", cleaned)
+        cleaned = re.sub(r"使用\s*([A-Za-z][\w.+#-]*)", r"基于\1", cleaned)
         cleaned = re.sub(r"进行([\u4e00-\u9fa5]{2})", r"\1", cleaned)
         cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ，,、")
         if cleaned != original:
@@ -385,6 +412,43 @@ def polish_text(text: str, *, module_type: str, field: str) -> dict[str, Any]:
         if cleaned and not cleaned.endswith(("。", "；", "！", "？")):
             cleaned += "。"
         out_lines.append(cleaned)
+
+    mode = _style_mode(instruction)
+    if mode == "professional":
+        revised: list[str] = []
+        for line in out_lines:
+            updated = re.sub(r"使用\s*([A-Za-z][\w.+#-]*)", r"基于\1", line)
+            updated = updated.replace("做了个", "负责").replace("做了", "负责")
+            if updated != line:
+                notes.append("把口语化动词换成更书面的表达")
+            revised.append(updated)
+        out_lines = revised
+    elif mode == "concise":
+        revised = []
+        for line in out_lines:
+            updated = re.sub(r"使用\s*([^，。；]+?)\s*完成", r"基于\1", line)
+            updated = re.sub(r"通过\s*", "", updated)
+            if updated != line:
+                notes.append("删去可省的虚词与重复动词")
+            revised.append(updated)
+        out_lines = revised
+        if not notes:
+            split_lines: list[str] = []
+            for line in out_lines:
+                pieces = _split_long_line(line)
+                if len(pieces) > 1:
+                    notes.append("长句拆成短句，便于快速扫读")
+                split_lines.extend(pieces)
+            out_lines = split_lines
+    elif mode == "clear":
+        split_lines = []
+        for line in out_lines:
+            pieces = _split_long_line(line)
+            if len(pieces) > 1:
+                notes.append("长句拆成短句，让层次更清楚")
+            split_lines.extend(pieces)
+        out_lines = split_lines
+
     if field == "desc" and len(out_lines) == 1:
         # 单行描述：如果能把「做法 / 结果」拆开，就拆成要点（可见的排版改进，不改字）
         split = split_action_result(out_lines[0])
@@ -619,6 +683,7 @@ class MockModelProvider(ModelProvider):
                     str(inputs.get("text", "")),
                     module_type=str(inputs.get("module_type", "")),
                     field=str(inputs.get("field", "")),
+                    instruction=str(inputs.get("instruction", "")),
                 )
             elif task == "compress_all":
                 structured = compress_text(

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, beforeEach } from "node:test";
 import { Store, KEY_V2 } from "../../apps/web/js/state.js";
+import { normalizeProfile } from "../../apps/web/js/local-data.js";
 
 beforeEach(() => {
   const values = new Map();
@@ -35,4 +36,13 @@ test("backup includes confirmed profile facts and restores old document-only bac
   assert.equal(restored.profile.facts[0].id, "a");
   restored.importJson(JSON.stringify({document:saved.document}));
   assert.equal(restored.profile.facts.length, 1);
+});
+
+test("profile categories accept expanded kinds and retain legacy kinds", () => {
+  const result = normalizeProfile({facts:[
+    {id:"old",kind:"skill",text:"我掌握 Python"},
+    {id:"edu",kind:"education",text:"本科就读计算机专业"},
+    {id:"growth",kind:"growth",text:"通过复盘提升项目协作能力"},
+  ]});
+  assert.deepEqual(result.facts.map(f => f.kind), ["skill","education","growth"]);
 });

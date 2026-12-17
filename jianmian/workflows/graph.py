@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -23,8 +22,8 @@ from ..domain.proposals import (
     AppearanceOp,
     ChangeProposal,
     RemoveModuleOp,
-    ReplaceFieldOp,
     ReorderOp,
+    ReplaceFieldOp,
     apply_proposal,
     assert_plain_text,
 )
@@ -37,7 +36,7 @@ from ..security.ids import opaque_id
 from .engine import END, PAUSE, GraphSpec
 from .intents import IntentResult, classify, default_field_for, detect_hard_fact_rewrite
 from .state import AgentState
-from .tools import ALLOWED_BY_INTENT, ToolContext, ToolRegistry
+from .tools import ToolContext, ToolRegistry
 
 Emit = Callable[[str, dict], None]
 

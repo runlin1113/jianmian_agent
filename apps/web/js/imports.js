@@ -60,6 +60,22 @@ export class Imports {
     });
     this.els.mergeBtn.addEventListener("click", () => this.merge());
     this.els.discardBtn.addEventListener("click", () => this.clear());
+    this.els.manualBtn?.addEventListener("click", () => this.importText());
+  }
+
+  async importText() {
+    const text = this.els.manualText?.value.trim() || "";
+    if (text.length < 20) { this.showError("请粘贴至少 20 个字的简历文字"); return; }
+    this.showError("");
+    this.els.manualBtn.disabled = true;
+    try {
+      const draft = await this.api.post("/api/imports/text", { text });
+      this.draft = draft;
+      this.checked = new Set(draft.candidates.map((_, index) => index));
+      this.render(draft);
+      this.showError(draft.candidates.length ? "已按粘贴文本生成候选，请逐条核对后再合并。" : "没有识别出候选，请补充章节标题或手动录入。");
+    } catch (err) { this.showError(err.message || "解析失败"); }
+    finally { this.els.manualBtn.disabled = false; }
   }
 
   async upload(file) {
@@ -108,27 +124,40 @@ export class Imports {
       );
     }
     draft.candidates.forEach((candidate, index) => {
-      const checkbox = el("input", { type: "checkbox", checked: true });
+      const checkbox = el("input", { type: "checkbox", checked: true,
+        "aria-label": `确认合并这个${this.specs[candidate.moduleType]?.zh || candidate.moduleType}候选` });
       checkbox.addEventListener("change", () => {
         if (checkbox.checked) this.checked.add(index);
         else this.checked.delete(index);
       });
       const spec = this.specs[candidate.moduleType];
-      const rows = Object.entries(candidate.data || {})
-        .filter(([, value]) => String(value).trim())
-        .map(([key, value]) => {
+      const sourceText = (candidate.sourceBlockIds || [])
+        .map((id) => draft.blocks.find((b) => b.id === id)?.text || "")
+        .filter(Boolean)
+        .join(" · ");
+      const rows = (spec?.fields || Object.keys(candidate.data || {}).map(name => ({name,label:name,maxLength:2000})))
+        .map((field) => {
+          const key = field.name;
+          const value = String(candidate.data?.[key] || "");
           const label = spec?.fields?.find((f) => f.name === key)?.label || key;
-          return `${label}：${value}`;
+          const input = el("textarea", {class:"candidate-text", rows:value.includes("\n") ? 3 : 1,
+            maxlength:field.maxLength || 2000, placeholder:`请核对或补充${label}`});
+          // textarea 的 value 属性不会显示初始内容，必须写 DOM 属性，否则用户看到的候选字段是空的。
+          input.value = value;
+          input.addEventListener("input", () => { candidate.data[key] = input.value; });
+          return el("label", {class:"import-field"}, [el("span", {text:label}), input]);
         });
+      // 用 div 而不是 label 包卡片：嵌套 label 会让点输入框时误切换复选框，导致校对时把候选取消掉。
       this.els.candidates.append(
-        el("label", { class: "candidate" }, [
+        el("div", { class: "candidate" }, [
           checkbox,
           el("div", { class: "candidate-main" }, [
             el("div", { class: "candidate-head" }, [
               spec?.zh || candidate.moduleType,
               el("span", { class: "conf", text: `把握度 ${Math.round((candidate.confidence || 0) * 100)}%` }),
             ]),
-            el("pre", { text: rows.join("\n") }),
+            el("div", {class:"import-fields"}, rows),
+            el("div", {class:"candidate-note", text:`来源文字：${sourceText.slice(0, 600) || "未记录来源文字，请对照原简历逐项核对"}`}),
             candidate.note ? el("div", { class: "candidate-note", text: candidate.note }) : null,
           ]),
         ])
@@ -186,6 +215,7 @@ export class Imports {
     this.draft = null;
     this.checked.clear();
     this.els.candidates.replaceChildren();
+    if (this.els.manualText) this.els.manualText.value = "";
     this.els.meta.hidden = true;
     this.els.actions.hidden = true;
     this.showError("");

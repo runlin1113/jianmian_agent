@@ -171,9 +171,22 @@ def test_byok_works_even_when_server_is_mock(tmp_path):
     assert model._pick_model(None) == "gpt-4o-mini"
 
 
-def test_no_key_still_falls_back_to_mock(tmp_path):
+def test_explicit_mock_setting_still_selects_mock(tmp_path):
     container = build_container(_settings(tmp_path))
     assert type(container.model_for(None)).__name__ == "MockModelProvider"
+
+
+def test_missing_server_key_fails_closed_instead_of_using_mock(tmp_path):
+    settings = _settings(tmp_path, model_provider="deepseek", owner_key=None)
+    container = build_container(settings)
+    with pytest.raises(errors.DomainError) as exc:
+        container.model_for(None)
+    assert exc.value.code == "model_unavailable"
+    assert "Key" in exc.value.message
+
+
+def test_settings_default_to_real_deepseek_provider():
+    assert Settings().model_provider == "deepseek"
 
 
 def test_unknown_provider_is_rejected(tmp_path):

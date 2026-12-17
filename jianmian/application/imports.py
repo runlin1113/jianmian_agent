@@ -42,7 +42,11 @@ DATE_RANGE_RE = re.compile(
 )
 SCHOOL_RE = re.compile(r"[\u4e00-\u9fa5]{2,15}(?:大学|学院|学校|中学)")
 DEGREE_WORDS = ("博士", "硕士", "研究生", "本科", "学士", "大专", "专科", "高中")
-TECH_HINT = ("技术栈", "技术", "使用", "框架", "工具", "环境", "语言")
+#: 技术栈只认「标签：值」这种键值行。以前把「使用」当成自由关键词，
+#: 结果「使用 Flask 完成开发」这种正文被整句当成技术栈，项目描述反而被清空。
+TECH_LABEL_RE = re.compile(
+    r"^(?:技术栈|技术工具|技术|工具|框架|开发环境|运行环境|环境|编程语言|开发语言|语言)\s*[:：]\s*(.+)$"
+)
 
 
 @dataclass
@@ -146,6 +150,30 @@ class ImportService:
         self._store(draft)
         return draft
 
+    def ingest_text(self, session_id: str, text: str, *, filename: str = "手动粘贴的简历文本") -> ImportDraft:
+        """扫描 PDF 等无法读出文本层时，用用户提供的 OCR/复制文本走同一候选确认管线。"""
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        if len(lines) < 2:
+            raise errors.contract_error("简历文本太短，请粘贴包含标题和经历的内容")
+        blocks = [
+            DocumentBlock(id=f"b{index}", kind="paragraph", text=line[:2000], page=1,
+                          order=index, engine="manual-text", confidence=0.75)
+            for index, line in enumerate(lines[:400])
+        ]
+        result = ParseResult(ok=True, engine="manual-text", blocks=blocks, pageCount=1,
+                             textCoverage=1.0, meta={"filename": filename})
+        candidates = self._to_candidates(result)
+        now = time.time()
+        draft = ImportDraft(
+            id=opaque_id("imp", 6), sessionId=session_id, filename=filename[:160],
+            createdAt=now, expiresAt=now + self._ttl, blocks=blocks, candidates=candidates,
+            meta={"engine":"manual-text", "pageCount":1, "textCoverage":1.0,
+                  "twoColumnSuspected":False, "needsOcr":False, "encrypted":False,
+                  "warnings":[], "blockCount":len(blocks)},
+        )
+        self._store(draft)
+        return draft
+
     def get(self, import_id: str, session_id: str) -> ImportDraft:
         draft = self._drafts.get(import_id)
         if draft is None or draft.expiresAt < time.time():
@@ -192,6 +220,7 @@ class ImportService:
             ids += [b.id for b in blocks[:12] if email.group(0) in b.text]
         if url:
             basic["github"] = url.group(0)
+            ids += [b.id for b in blocks[:12] if url.group(0) in b.text]
         for block in blocks[:4]:
             line = block.text.strip()
             if 2 <= len(line) <= 4 and not any(ch.isdigit() for ch in line) and "@" not in line:
@@ -234,16 +263,16 @@ class ImportService:
                         data["time"] = _clean_date(date.group(0))
                     candidates.append(Candidate("honor", data, 0.6, [block.id], "奖项按行拆分，级别留空待补"))
             elif section_type == "education":
-                for item_text, block in self._split_items(section_blocks):
+                for item_text, item_blocks in self._split_items(section_blocks):
                     data = self._parse_education(item_text)
                     if data:
-                        candidates.append(Candidate("education", data, 0.65, [block.id], "学校/专业按关键词识别"))
+                        candidates.append(Candidate("education", data, 0.65, [b.id for b in item_blocks], "学校/专业按关键词识别"))
             elif section_type in {"project", "internship"}:
-                for item_text, block in self._split_items(section_blocks):
+                for item_text, item_blocks in self._split_items(section_blocks):
                     data = self._parse_experience(item_text, section_type)
                     if data:
                         candidates.append(
-                            Candidate(section_type, data, 0.6, [block.id], "项目/实习条目按行首标题切分，请核对负责人部分")
+                            Candidate(section_type, data, 0.6, [b.id for b in item_blocks], "项目/实习条目按行首标题切分，请核对负责人部分")
                         )
 
         candidates.sort(key=lambda c: (-c.confidence, c.moduleType))
@@ -259,29 +288,30 @@ class ImportService:
                 return module_type
         return ""
 
-    def _split_items(self, blocks: list[DocumentBlock]) -> list[tuple[str, DocumentBlock]]:
-        """按"看起来像条目标题"的行切分，返回 (整条文本, 起始块)。
+    def _split_items(self, blocks: list[DocumentBlock]) -> list[tuple[str, list[DocumentBlock]]]:
+        """按"看起来像条目标题"的行切分，返回 (整条文本, 这一条包含的全部块)。
 
         判断标准刻意保守：带日期、标题样式、或很短且不像正文/键值行的，才算标题。
         宁可把两段并成一条让用户拆分，也不要把一句话拆成三个"项目"。
+        返回全部块（而不只是标题块）是为了让候选的「来源文字」能覆盖正文，
+        用户校对时看得到依据。
         """
-        items: list[tuple[str, DocumentBlock]] = []
+        items: list[tuple[str, list[DocumentBlock]]] = []
         buf: list[str] = []
-        start: DocumentBlock | None = None
+        chunk: list[DocumentBlock] = []
         for block in blocks:
             text = block.text.strip()
             is_title = self._looks_like_title(text, block)
-            new_item = is_title and (start is None or len(buf) >= 2)
+            two_titles = len(buf) == 1 and self._looks_like_title(buf[0], chunk[0])
+            new_item = is_title and chunk and (len(buf) >= 2 or two_titles)
             if new_item:
-                if buf and start is not None:
-                    items.append(("\n".join(buf), start))
-                buf, start = [text], block
+                items.append(("\n".join(buf), chunk))
+                buf, chunk = [text], [block]
             else:
-                if start is None:
-                    start = block
                 buf.append(text)
-        if buf and start is not None:
-            items.append(("\n".join(buf), start))
+                chunk.append(block)
+        if buf and chunk:
+            items.append(("\n".join(buf), chunk))
         return items
 
     @staticmethod
@@ -338,13 +368,14 @@ class ImportService:
         time_text = _clean_date(date.group(0)) if date else ""
         title_clean = DATE_RANGE_RE.sub("", title).strip(" |·-—")
         tech = ""
+        tech_line = ""
         for line in lines[1:]:
-            if any(hint in line for hint in TECH_HINT) and len(line) <= 120:
-                tech = line.split("：", 1)[-1].split(":", 1)[-1].strip()
+            match = TECH_LABEL_RE.match(line)
+            if match and len(line) <= 120:
+                tech = match.group(1).strip()
+                tech_line = line
                 break
-        body_lines = lines[1:]
-        if tech:
-            body_lines = [line for line in body_lines if tech not in line]
+        body_lines = [line for line in lines[1:] if line != tech_line]
         if module_type == "project":
             return {
                 "proj_name": title_clean[:60],

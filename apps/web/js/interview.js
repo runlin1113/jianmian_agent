@@ -30,7 +30,8 @@ export class Interview {
     this.session = null;
     this.nodes = new Map();
     this.media = new CallMedia();
-    this.source = "local";
+    // 面试素材必须由用户显式选择：当前简历 / 导入后使用 / 粘贴文本，不默认拿一份就开面。
+    this.source = "";
     this.busy = false;
     this.voiceOn = false;
     this.candidates = [];
@@ -43,6 +44,9 @@ export class Interview {
     this.els.togglePasteBtn.addEventListener("click", () => this.togglePaste());
     this.els.deviceBtn.addEventListener("click", () => this.toggleMedia());
     this.els.leaveBtn.addEventListener("click", () => this.leave());
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !this.els.call.hidden) this.leave();
+    });
     this.els.voiceBtn.addEventListener("click", () => this.toggleVoice());
     this.els.answer.addEventListener("input", () => this.updateCounter());
 
@@ -69,13 +73,16 @@ export class Interview {
     );
     const text = this.resumeText();
     if (modules.length) {
-      this.els.resumeMeta.textContent = `当前简历 · ${modules.length} 个模块 · 修订 v${this.store.doc.revision ?? 0} · ${text.length} 字`;
+      const chosen = this.source === "local" ? " · 已选作本场素材" : " · 点「用当前简历」或导入/粘贴后再开始";
+      this.els.resumeMeta.textContent = `当前简历 · ${modules.length} 个模块 · 修订 v${this.store.doc.revision ?? 0} · ${text.length} 字${chosen}`;
       this.els.resumePreview.textContent = text.slice(0, 240) + (text.length > 240 ? "…" : "");
     } else {
       this.els.resumeMeta.textContent = "当前简历还是空的";
-      this.els.resumePreview.textContent = "可以先用左边对话写一段经历，或点「粘贴一份简历文本」。";
+      this.els.resumePreview.textContent = "可以先用左边对话写一段经历，或点「导入简历文件」/「粘贴一份简历文本」。";
     }
     this.els.useLocalBtn.disabled = !text.trim();
+    this.els.useLocalBtn.textContent = this.source === "local" ? "已选用当前简历" : "用当前简历";
+    this.els.useLocalBtn.classList.toggle("is-on", this.source === "local");
   }
 
   restoreSetup() {
@@ -102,7 +109,7 @@ export class Interview {
 
   useLocalResume() {
     if (!this.resumeText().trim()) {
-      toast("当前简历是空的：先说一段经历，或粘贴一份", "warn");
+      toast("当前简历是空的：先写一段经历，导入或粘贴一份", "warn");
       return;
     }
     this.source = "local";
@@ -118,14 +125,15 @@ export class Interview {
     this.els.pasteWrap.hidden = !opening;
     if (opening) {
       this.source = "paste";
-      this.els.resumeText.focus();
+      this.refreshResumeCard();
       this.els.resumeMeta.textContent = "将用下面粘贴的文本作为素材";
       this.els.resumePreview.textContent = "";
+      this.els.resumeText.focus();
     } else if (this.source === "paste") {
-      this.source = "local";
+      this.source = "";
       this.els.resumeText.value = "";
       this.restoreSetup();
-    this.refreshResumeCard();
+      this.refreshResumeCard();
     }
   }
 
@@ -232,12 +240,17 @@ export class Interview {
         return;
       }
       payload.resumeText = text;
-    } else {
+    } else if (this.source === "local") {
       if (!this.resumeText().trim()) {
-        toast("面试需要一份简历：先写一段经历，或粘贴一份", "warn");
+        toast("面试需要一份简历：先写一段经历，导入或粘贴一份", "warn");
         return;
       }
       payload.document = this.store.doc;
+    } else {
+      // 导入合并后简历已更新，但需要用户点「用当前简历」确认用哪份素材再开始。
+      toast("先选这一场用哪份简历：点「用当前简历」、「导入简历文件」或「粘贴一份简历文本」", "warn");
+      this.els.useLocalBtn.focus();
+      return;
     }
     if (!role) {
       toast("先写清楚投哪个岗位：没有岗位的问题都是空问题", "warn");
@@ -274,6 +287,7 @@ export class Interview {
   }
 
   enterCall(session) {
+    document.body.classList.add("iv-fullscreen");
     this.els.setup.hidden = true;
     this.els.call.hidden = false;
     const label = [session.company, session.role].filter(Boolean).join(" · ");
@@ -282,6 +296,7 @@ export class Interview {
     this.els.report.replaceChildren();
     this.nodes = new Map();
     this.els.call.scrollIntoView({ block: "nearest" });
+    requestAnimationFrame(() => this.els.answer.focus());
   }
 
   renderAll(session) {
@@ -378,10 +393,17 @@ export class Interview {
       this.session = result.session;
       this.renderSession(result.session);
       if (result.finished) {
+        document.body.classList.remove("iv-fullscreen");
+        this.els.call.hidden = true;
+        this.media.close();
+        this.els.setup.hidden = false;
+        this.els.report.scrollIntoView({block:"nearest"});
         this.showAnswer(false);
         this.setSaying("面试结束，复盘在下面。");
         this.renderReport(result.report);
         this.loadCandidates();
+        this.source = "";
+        this.refreshResumeCard();
         localStorage.removeItem(RESUME_CACHE_KEY);
         toast("面试完成，已生成复盘");
       } else {
@@ -405,6 +427,7 @@ export class Interview {
   }
 
   leave() {
+    document.body.classList.remove("iv-fullscreen");
     if (this.media) this.media.close();
     this.voiceOn = false;
     this.els.voiceBtn.classList.remove("is-on");
@@ -415,8 +438,11 @@ export class Interview {
     this.els.deviceState.textContent = "未开启 · 只用文字答题也能面试";
     this.showAnswer(false);
     this.setSaying("这一场先到这儿。", false);
+    this.els.call.hidden = true;
     this.els.setup.hidden = false;
     this.els.startBtn.textContent = "开始新一场";
+    this.source = "";
+    this.refreshResumeCard();
     toast("已离开面试间，麦克风与摄像头已关闭");
   }
 

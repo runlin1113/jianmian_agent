@@ -1,6 +1,7 @@
 /* Browser persistence boundaries shared by profile, backup and privacy controls. */
 export const PROFILE_KEY = "jianmian_profile_v1";
-const KINDS = new Set(["fact", "project", "skill", "preference", "interest", "job_preference"]);
+const KINDS = new Set(["fact", "project", "skill", "preference", "interest", "job_preference",
+  "basic", "education", "internship", "campus", "growth", "certification"]);
 
 export function normalizeProfile(raw) {
   if (!raw || !Array.isArray(raw.facts)) throw new Error("档案格式不正确");

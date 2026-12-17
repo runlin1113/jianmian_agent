@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import time
 
+import pytest
 from conftest import collect_events, wait_run
 
 from jianmian.domain.resume import validate_document
@@ -408,12 +409,13 @@ def test_interview_flow_and_turn_conflict(client, csrf, sample_doc):
 def test_memory_requires_confirmation_and_can_forget(client, csrf):
     extracted = client.post(
         "/api/profile/extract",
-        json={"text": "我是计算机专业大三学生，做过选课系统，想投 Python 后端。"},
+        json={"text": "我是计算机专业大三学生，做过选课系统，想投 Python 后端。", "category":"project"},
         headers=csrf,
     )
     assert extracted.status_code == 200
     candidates = extracted.json()["candidates"]
     assert candidates, "应至少提出一条候选"
+    assert all(candidate["kind"] == "project" for candidate in candidates)
     # 未确认前档案里没有事实
     assert client.get("/api/profile").json()["facts"] == []
 
@@ -426,6 +428,81 @@ def test_memory_requires_confirmation_and_can_forget(client, csrf):
     assert forgotten.status_code == 200
     assert forgotten.json()["facts"] == []
     assert forgotten.json()["plan"]["steps"], "遗忘必须解释清理了什么"
+
+
+def test_manual_resume_text_import_uses_reviewable_candidate_pipeline(client, csrf):
+    response = client.post("/api/imports/text", json={"text": "\n".join([
+        "林同学", "求职意向：Python 后端开发", "教育背景", "2023.09-2027.06 江城大学 计算机科学与技术 本科",
+        "项目经历", "选课系统 2025.03-2025.06", "技术栈：Flask、SQLite",
+        "负责课程选课接口开发并编写自动化测试。",
+    ])}, headers=csrf)
+    assert response.status_code == 200
+    draft = response.json()
+    assert draft["meta"]["engine"] == "manual-text"
+    assert {item["moduleType"] for item in draft["candidates"]} >= {"basic", "education", "project"}
+    assert draft["blocks"], "必须保留来源文本供用户校对"
+
+
+def test_profile_extract_rejects_unknown_category(client, csrf):
+    response = client.post("/api/profile/extract", json={
+        "text": "我做过一个课程选课系统，希望寻找 Python 开发岗位。", "category": "secret",
+    }, headers=csrf)
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("structured", [
+    {"candidates": [{"kind": "alien_category", "text": "我熟悉 Python 接口开发", "reason": "x"}]},
+    {"candidates": "not-a-list"},
+    {"candidates": [None, 3, {"kind": None, "text": "我做过选课系统"}]},
+])
+def test_profile_extract_survives_malformed_model_output(client, csrf, services, structured):
+    from jianmian.adapters.model_mock import MockModelProvider
+    from jianmian.ports.model import ModelResult
+
+    class WeirdModel(MockModelProvider):
+        async def generate(self, request):
+            return ModelResult(ok=True, structured=structured)
+
+    original = services.container.model_for
+    services.container.model_for = lambda *args, **kwargs: WeirdModel()
+    try:
+        response = client.post("/api/profile/extract", json={
+            "text": "我做过一个课程选课系统，希望寻找 Python 开发岗位。",
+        }, headers=csrf)
+        assert response.status_code == 200, response.text
+        candidates = response.json()["candidates"]
+        assert all(item["kind"] in {
+            "fact", "project", "skill", "preference", "interest", "job_preference",
+            "education", "internship", "campus", "growth", "certification", "basic",
+        } for item in candidates)
+        assert all(item["kind"] == "fact" for item in candidates)
+    finally:
+        services.container.model_for = original
+
+
+def test_profile_extract_with_category_overrides_model_kind(client, csrf, services):
+    from jianmian.adapters.model_mock import MockModelProvider
+    from jianmian.ports.model import ModelResult
+
+    class KindModel(MockModelProvider):
+        async def generate(self, request):
+            assert request.inputs.get("category") == "education"
+            return ModelResult(ok=True, structured={"candidates": [
+                {"kind": "project", "text": "2023.09-2027.06 江城大学 计算机科学与技术 本科", "reason": "用户陈述"},
+            ]})
+
+    original = services.container.model_for
+    services.container.model_for = lambda *args, **kwargs: KindModel()
+    try:
+        response = client.post("/api/profile/extract", json={
+            "text": "我 2023.09-2027.06 在江城大学读计算机科学与技术本科。",
+            "category": "education",
+        }, headers=csrf)
+        assert response.status_code == 200, response.text
+        candidates = response.json()["candidates"]
+        assert candidates and all(item["kind"] == "education" for item in candidates)
+    finally:
+        services.container.model_for = original
 
 
 def test_local_profile_sync_is_typed_and_clear_removes_server_mirror(client, csrf):

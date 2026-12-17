@@ -225,7 +225,7 @@ def test_prompt_renders_placeholders_and_keeps_json_examples():
             "transcript": "",
         },
     )
-    assert version.endswith("/v2")
+    assert version.endswith("/v3")
     assert "字节跳动" in user and "熟悉 Python" in user
     assert "{company}" not in user
     # JSON 示例的花括号不能被当成占位符吃掉
@@ -237,6 +237,19 @@ def test_interview_prompts_forbid_answer_hints():
         system, _, _ = render_prompt(task, {})
         assert "不给作答提示" in system or "不给提示" in system
         assert "示范答案" in system
+
+
+def test_rewrite_prompt_follows_the_user_request_with_flexible_wording():
+    from jianmian.prompts.registry import render_prompt
+
+    system, user, version = render_prompt("rewrite_field", {
+        "instruction":"写得更像我本人，重点讲清楚我负责的接口设计",
+        "target_job":"Python 后端", "module_label":"项目经历", "field_label":"项目详情",
+        "text":"负责接口开发并编写测试",
+    })
+    assert version.endswith("/v2")
+    assert "写得更像我本人" in user and "接口设计" in user
+    assert "不套用固定句式" in system
 
 
 # ---------------------------------------------------------------- 复盘

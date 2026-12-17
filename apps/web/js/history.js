@@ -35,6 +35,13 @@ export class History {
     return this.active?.messages || [];
   }
 
+  search(query) {
+    const needle = String(query || "").trim().toLocaleLowerCase();
+    if (!needle) return this.items;
+    return this.items.filter((item) => `${item.title || ""} ${(item.messages || []).map((m) => m.text || "").join(" ")}`
+      .toLocaleLowerCase().includes(needle));
+  }
+
   start() {
     const current = this.active;
     // 当前这段还是空的：复用它，避免连点"新对话"塞一串空条目

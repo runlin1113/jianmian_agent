@@ -63,7 +63,10 @@ export class Profile {
     }
     this.els.extractBtn.disabled = true;
     try {
-      const result = await this.api.post("/api/profile/extract", { text });
+      const result = await this.api.post("/api/profile/extract", {
+        text,
+        category: this.els.category?.value || "",
+      });
       this.candidates = result.candidates || [];
       this.renderCandidates(result.note);
     } catch (err) {
@@ -132,7 +135,7 @@ export class Profile {
     for (const fact of facts) {
       this.els.factList.append(
         el("li", {}, [
-          el("span", { text: fact.text }),
+          el("span", {}, [el("b", { class: "fact-kind", text: kindText(fact.kind) }), document.createTextNode(fact.text)]),
           el("button", {class:"tool", type:"button", text:"更正", onclick:async () => {
             const text = window.prompt("更正这条已确认事实（4–1000 字）", fact.text);
             if (text === null) return;
@@ -199,5 +202,11 @@ function kindText(kind) {
     preference: "偏好",
     interest: "兴趣",
     job_preference: "岗位偏好",
+    basic: "个人信息",
+    education: "教育经历",
+    internship: "实习实践",
+    campus: "校园团队",
+    growth: "个人成长",
+    certification: "技能证书",
   }[kind] || "事实";
 }

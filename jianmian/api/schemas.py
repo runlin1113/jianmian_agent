@@ -96,6 +96,14 @@ class MemoryExtractIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=6, max_length=4000)
+    category: str = Field(default="", pattern="^(|basic|education|project|internship|campus|skill|certification|growth|job_preference)$")
+
+
+class ImportTextIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=20, max_length=20000)
+    filename: str = Field(default="手动粘贴的简历文本", max_length=160)
 
 
 class ProfileSyncIn(BaseModel):
@@ -122,5 +130,6 @@ __all__ = [
     "InterviewProposalIn",
     "MemoryConfirmIn",
     "MemoryExtractIn",
+    "ImportTextIn",
     "ForgetPlanIn",
 ]

@@ -141,6 +141,6 @@ def test_production_settings_reject_mock_models_and_invalid_proxy_ranges(monkeyp
     monkeypatch.setenv("JIANMIAN_SESSION_SECRET", "s" * 40)
     with pytest.raises(ValueError, match="mock"):
         Settings(env="prod", budget_db_path="/tmp/b.sqlite", metrics_token="m" * 40,
-                 allow_local_model=False).validate_runtime()
+                 allow_local_model=False, model_provider="mock").validate_runtime()
     with pytest.raises(ValueError, match="CIDR"):
         Settings(env="test", trusted_proxies=("proxy-name",)).validate_runtime()

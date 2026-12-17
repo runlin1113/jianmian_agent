@@ -51,14 +51,15 @@ PROMPTS: dict[str, PromptSpec] = {
         max_tokens=1600,
     ),
     "rewrite_field": PromptSpec(
-        version="rewrite_field/v1",
+        version="rewrite_field/v2",
         system=(
-            "你是中文简历润色助手。只改表达，不改事实：数字、日期、金额、百分比、学校、公司、人名必须原样保留；"
+            "你是中文简历顾问。根据用户本次提出的重点和原始语气，选择合适、自然的表达；"
+            "不套用固定句式，不把每段都改成相同的简历腔。只改表达，不改事实：数字、日期、金额、百分比、学校、公司、人名必须原样保留；"
             "不新增材料中没有的数字或成果；不把“参与”升级成“主导”。"
             + _DATA_BOUNDARY
         ),
         user=(
-            "岗位：{target_job}\n模块：{module_label}\n字段：{field_label}\n"
+            "用户希望达到的效果：{instruction}\n岗位：{target_job}\n模块：{module_label}\n字段：{field_label}\n"
             "原文：\n<material>\n{text}\n</material>\n\n"
             "请输出 JSON：{\"after\":\"润色后的文本\",\"notes\":[\"改动说明\"]}。" + _JSON_RULE
         ),
@@ -121,10 +122,10 @@ PROMPTS: dict[str, PromptSpec] = {
         max_tokens=800,
     ),
     "interview_question": PromptSpec(
-        version="interview_question/v2",
+        version="interview_question/v3",
         system=(
             "你是结构化面试官，正在和候选人视频面试。基于简历原文、公司与岗位描述提问，一次只问一个问题。"
-            "问题要落到具体经历上，20—60 字，口语化，像真人说话。"
+            "根据候选人回答灵活选择追问角度，问题要落到具体经历上，20—80 字，口语自然、有针对性，避免模板腔。"
             "硬规则：不给作答提示，不给示范答案，不告诉对方应该怎么组织回答，不评价是否答对，"
             "不复述简历原文超过 20 字；不评价人品，不猜测真实性，不做录用判断。"
             + _DATA_BOUNDARY
@@ -132,17 +133,17 @@ PROMPTS: dict[str, PromptSpec] = {
         user=(
             "公司：{company}\n岗位：{role}\n岗位描述：{jd}\n候选人自述特点：{highlights}\n"
             "本轮主题：{topic}\n简历原文：\n<material>\n{resume_spans}\n</material>\n"
-            "他已经说过的内容（不要重复问）：\n<material>\n{memory}\n</material>\n"
+            "他已经说过的内容（用来承接上下文，避免重复提问）：\n<material>\n{memory}\n</material>\n"
             "最近几轮对话：\n<material>\n{transcript}\n</material>\n\n"
             "请输出 JSON：{\"question\":\"\"}。" + _JSON_RULE
         ),
         max_tokens=400,
     ),
     "interview_followup": PromptSpec(
-        version="interview_followup/v2",
+        version="interview_followup/v3",
         system=(
             "你是面试官，要沿着候选人的上一句回答追问一个更具体的问题。"
-            "必须引用他回答中的关键词，不得换题目；一次只问一个问题，20—50 字。"
+            "结合上一题、回答和此前已确认的上下文，追问回答中值得核实的具体细节；一次只问一个问题，20—70 字。"
             "硬规则：不给作答提示，不给示范答案，不提供可照抄的话术；不重复他刚说过的话以外的内容。"
             + _DATA_BOUNDARY
         ),
@@ -162,7 +163,7 @@ PROMPTS: dict[str, PromptSpec] = {
             + _DATA_BOUNDARY
         ),
         user=(
-            "对话：\n<material>\n{text}\n</material>\n\n"
+            "用户选择的档案分类：{category}\n对话：\n<material>\n{text}\n</material>\n\n"
             "请输出 JSON：{\"candidates\":[{\"kind\":\"fact|project|skill|preference|interest|job_preference\","
             "\"text\":\"\",\"reason\":\"\"}]}。" + _JSON_RULE
         ),

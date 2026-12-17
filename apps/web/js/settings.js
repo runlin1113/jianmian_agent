@@ -42,15 +42,17 @@ export function initSettings({ api, config, ui, saveUi, onLabel }) {
 
   function label() {
     if (!state.enabled) {
-      return config.modelProvider === "mock"
-        ? "离线确定性模式（无需 Key）"
-        : `服务端模型：${config.modelName}`;
+      if (config.modelProvider === "mock") return "离线测试模式（答案由规则生成）";
+      return config.ownerModelReady
+        ? `服务端模型：${config.modelName}`
+        : `服务端模型：${config.modelName} · 未配置密钥`;
     }
     const spec = current();
     const model = state.model || spec?.defaultModel || "";
     if (!spec) return "自带 Key（未选厂商）";
     // 开开关但没填 Key：说清楚此刻并没用上，别让人以为在花自己的额度
     if (!spec.keyless && !nodes.key.value.trim()) {
+      if (!config.ownerModelReady) return `${spec.label} · 未填 Key，当前不可调用模型`;
       return `${spec.label} · 未填 Key，暂用服务端模型`;
     }
     const prefix = spec.keyless ? "本地模型" : "自带 Key";

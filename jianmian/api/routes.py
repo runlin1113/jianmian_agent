@@ -23,6 +23,7 @@ from .guards import client_ip, session_id
 from .schemas import (
     Decision,
     ForgetPlanIn,
+    ImportTextIn,
     InterviewAnswerIn,
     InterviewCandidatesIn,
     InterviewProposalIn,
@@ -263,6 +264,13 @@ async def create_import(request: Request, file: UploadFile | None = File(default
     return _services(request).imports.public_view(draft)
 
 
+@router.post("/imports/text")
+async def create_text_import(request: Request, payload: ImportTextIn) -> dict[str, Any]:
+    services = _services(request)
+    draft = services.imports.ingest_text(session_id(request), payload.text, filename=payload.filename)
+    return services.imports.public_view(draft)
+
+
 @router.get("/imports/{import_id}")
 async def get_import(request: Request, import_id: str) -> dict[str, Any]:
     services = _services(request)
@@ -422,7 +430,8 @@ async def extract_memory(request: Request, payload: MemoryExtractIn) -> dict[str
     services = _services(request)
     byok_key, provider, model = _model_choice(request)
     candidates = await services.profile.extract(
-        session_id(request), payload.text, byok_key=byok_key, provider=provider, model=model
+        session_id(request), payload.text, category=payload.category,
+        byok_key=byok_key, provider=provider, model=model
     )
     return {
         "candidates": [c.model_dump(mode="json") for c in candidates],

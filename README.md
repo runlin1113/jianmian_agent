@@ -5,9 +5,11 @@ AI 只产出**提案**，是否写入由你确认；数字与日期这类硬事�
 
 - 后端：FastAPI 模块化单体 + 自研有界状态图（附 LangGraph 同构适配器）
 - 前端：原生 DOM 的 14 个 ES 模块（零构建、零 npm），A4 真实分页与打印；对话是主页，工作台只管编辑
-- 模型：默认离线确定性适配器（无需 Key）；也可在「个人设置」里用**自己的 Key**接 12 家厂商
+- 模型：默认接入 DeepSeek；部署端配置 `JIANMIAN_OWNER_KEY`，或在「个人设置」里临时使用**自己的 Key**接 12 家厂商；无密钥时明确提示，不会静默使用 mock
   （DeepSeek / Kimi / 智谱 / 通义千问 / 硅基流动 / 火山方舟 / 百川 / OpenAI / OpenRouter / Groq / Mistral / 本地 Ollama）
-- 测试：221 个用例，`pytest` 全绿（含端到端主链路 TC-001、约束回归、多厂商接入 `test_model_providers.py`、走查回归 `test_regressions.py`、JD 对齐与面试回写）；真实浏览器端到端 35 个检查点见 `_build/e2e_full.py`
+- 测试：277 个用例通过（1 跳过），`pytest` 全绿（含端到端主链路 TC-001、约束回归、多厂商接入 `test_model_providers.py`、走查回归 `test_regressions.py`、JD 对齐与面试回写、导入校对 `test_import_review.py`、自然语言工具 `test_natural_language_tools.py`、面试体验 `test_interview_experience.py`、三轮 query 闭环 `test_resume_query_acceptance.py`）；真实浏览器端到端 35 个检查点见 `_build/e2e_full.py`
+
+> 产品展示页（含真实界面截图）：[`site/index.html`](site/index.html) · 完整产品文档：[`docs/产品介绍.md`](docs/产品介绍.md)
 
 ---
 
@@ -19,10 +21,12 @@ AI 只产出**提案**，是否写入由你确认；数字与日期这类硬事�
 | 局部改写 | 「把选课系统的详情写得更专业」 | 按标题/序号定位到唯一模块；只改表达，`300 名学生` 原样保留 |
 | 逐项采纳 | 提案卡片 | 每项可勾选，服务端按选中项**整批原子应用**；失败整批不写 |
 | 导入旧简历 | 对话框「＋ 导入旧简历」 | PDF/DOCX → 拆成模块候选（带把握度与来源块）→ 你勾选后才合并 |
+| 扫描件导入 | 导入弹窗中的手动文字入口 | 可在本机 OCR 或 PDF 阅读器复制文字后粘贴，仍经候选校对再合并；应用不把私人简历发往 OCR 服务 |
 | 压到一页 | 「帮我压缩到一页」 | 浏览器真实排版后回传页数/溢出像素 → 服务端据此再压缩或让你选 |
 | 岗位调研 | 左栏「调研」 | **粘贴一份 JD 逐条对照**：每条要求给三档状态、简历原文证据、所属模块/字段与补充建议；也可只对照本地课程样本 |
 | 模拟面试 | 左栏「面试」 | 简历素材（当前简历或粘贴）→ 公司/岗位/JD/我的特点 → 视频通话式多轮追问（**不给作答提示**，跨轮回引你说过的话）→ 五维可解释复盘 → 把复盘里补充的经历生成**简历修改提案**（逐项确认才写入） |
 | 记忆 | 左栏「档案」 | 候选 → 确认 → 可更正 → 可遗忘（三种删除语义分别解释） |
+| 档案分类 | 左栏「档案」 | 基本信息、教育、项目、实习实践、校园团队、技能证书、个人成长与求职偏好；旧备份类型保持可读取 |
 | 本地优先 | 始终 | 简历主数据只在浏览器 localStorage；服务端**没有**简历库，只有 run 工作副本 |
 
 预览是**真的 A4**（794×1123px，96dpi），不是等比截图：见 `apps/web/js/preview.js` 的分页算法。
@@ -66,8 +70,7 @@ AI 只产出**提案**，是否写入由你确认；数字与日期这类硬事�
 | 对话 | 主页 | 说一句话 → 看提案 → 逐项采纳 → 得到一份简历 |
 | 工作台 | 「工作台」 | 改排版、改字段、调主题；不做面试、不做档案、不做岗位分析 |
 
-主页**只有一句话、一个输入框、一个箭头**。没有插画、没有光斑、没有扫描线——
-「简约」不是把装饰调淡，而是不放装饰。输入框右侧的发送键是一个描边圆形箭头，
+主页以产品品牌、求职定位和有节制的入场动效建立辨识度，同时保留清楚的输入焦点。输入框右侧的发送键是一个描边圆形箭头，
 不用蓝色实心块：那一点蓝留给真正需要被看见的地方（焦点环、选中态）。
 
 一句话说完之后，助手出提案；采纳完，对话里落一张**简历卡**（段数 / 页数 / 版本号），
@@ -81,21 +84,31 @@ AI 只产出**提案**，是否写入由你确认；数字与日期这类硬事�
 颜色上把两套色**刻意分开**：`--brand` 是界面自己的蓝（固定），`--accent` 是简历主题色
 （换主题只影响文档，不会把整个界面染成另一种颜色）。
 
-动效克制：按钮只保留 hover 提色与 active 微缩，输入框聚焦给一圈极淡的品牌色光晕；
-`prefers-reduced-motion` 下全部关闭。
+首次进入会显示可跳过的新手引导，说明经历输入、简历导入和提案确认；偏好减少动态效果的用户可正常使用。
 
 ---
 
 ## 2. 快速开始
 
+### Windows 桌面版（免安装）
+
+产品站提供单文件绿色版下载：[`site/assets/download/Jianmian-windows-x64.exe`](site/assets/download/Jianmian-windows-x64.exe)（约 33 MB，Windows 10/11 x64，SHA-256 见同目录 `SHA256.txt`）。
+双击后启动器 `scripts/desktop.py` 会在 `127.0.0.1` 的空闲端口起本地服务，并用 Edge / Chrome 的 `--app` 模式打开无地址栏独立窗口；数据（预算库、岗位库、日志、浏览器缓存）保存在 `%LOCALAPPDATA%\Jianmian`。
+自带 Key 仍在「个人设置」里填（仅存页面内存），也可接本机 Ollama。重新打包与验证步骤见 [`docs/桌面端打包说明.md`](docs/桌面端打包说明.md)。
+
+### 从源码启动
+
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install --require-hashes -r requirements.lock.txt
 python run.py                 # → http://127.0.0.1:8000/
 ```
 
-打开后就是**主页**：中间一句「好的简历，只用一面」，下面一个输入框。
-说一句话（哪怕只是「你好」），三秒内就能拿到一份可编辑的简历结构；
+默认模型供应商为 DeepSeek。部署者可通过环境变量 `JIANMIAN_OWNER_KEY` 配置服务端密钥（变量清单见 `.env.example`，真实密钥只放安全环境变量，不要提交到仓库；如果密钥曾出现在聊天或日志里，请先轮换再用新密钥启动）；开发者可在 PowerShell 启动前设置该变量。个人设置里的自带 Key 仅保存在当前页面内存中。模型调用沿用每会话每日 60,000 token、全站每日 200,000 token 的服务端预算。离线 mock 只用于开发和自动化测试，必须显式设置 `JIANMIAN_MODEL_PROVIDER=mock`，页面会标记为测试模式。
+
+首次打开会出现 5 步可跳过的新手引导（经历输入、导入核对、提案确认、模拟面试、岗位对齐），支持 Esc 关闭和键盘焦点循环；偏好减少动态效果的用户可正常使用。配置真实模型密钥后，主页提供对话和简历工作区入口；没有配置密钥时，模型操作会提示设置方式，编辑器仍可手工使用。
 左边四个入口分别去面试、调研、工作台、档案，下面是这次的对话历史。
+
+侧边栏支持按标题或消息正文搜索历史，并可删除单条记录。面试使用已有简历或粘贴简历文本，开始后进入沉浸式提问界面；按 Esc 或结束面试可退出。
 
 演示参数（都不会覆盖你已有的本地简历）：
 
@@ -135,8 +148,8 @@ JIANMIAN_CUSTOM_HOSTS="gateway.example.com"   # 可选，额外收紧
 
 | 档位 | 关键环境变量 | 说明 |
 |---|---|---|
-| 本地隐私档（默认） | `JIANMIAN_MODEL_PROVIDER=mock` | 不联网、零成本；解析与排版全本地 |
-| 课程演示档 | `JIANMIAN_OWNER_KEY=sk-...` | 站长 Key + 有界内存 + 种子岗位库；带每日 token 预算 |
+| 离线开发/测试档（显式启用） | `JIANMIAN_MODEL_PROVIDER=mock` | 不联网、零成本；只用于自动化测试与离线演示，页面标记为测试模式 |
+| 课程演示档（默认 DeepSeek） | `JIANMIAN_OWNER_KEY=sk-...`（安全注入） | 站长 Key + 有界内存 + 种子岗位库；带每日 token 预算，无 Key 时明确提示 |
 | 公开多人档 | `JIANMIAN_REQUIRE_BUDGET=1` + 共享 TTL 存储 | **需要**换掉内存实现并补 run 所有权/租约/CAS，见 `docs/decisions/0003` |
 
 常用变量：`JIANMIAN_RATE_PER_MIN`、`JIANMIAN_DAILY_TOKENS`、`JIANMIAN_RUN_TTL`、
@@ -158,6 +171,9 @@ jianmian/
   prompts/       版本化提示词与输出 Schema
 apps/web/        index.html + css/app.css + js/{app,history,chat,editor,preview,state,imports,jobs,interview,profile,…}.js
 knowledge/jobs/  带来源与日期的岗位种子样本
+scripts/         desktop.py（桌面端启动器）、capture_product_shots.py（真实截图）、browser_smoke.py 等
+apps/desktop/    桌面端图标与版本资源；desktop.spec 为 PyInstaller 打包配置
+site/            产品展示页（静态站点）与桌面版下载文件
 tests/           领域 / 安全 / API / 编排 四组测试
 docs/decisions/  架构决策记录（ADR）
 ```
@@ -297,6 +313,10 @@ python -m pytest tests/test_security.py -v
 ---
 
 ## 10. 文档索引
+
+- `docs/桌面端打包说明.md`
+- `docs/上线运行手册.md`
+- `docs/superpowers/plans/2026-12-16-production-readiness.md`
 
 - `docs/decisions/0001-模块化单体而非微服务.md`
 - `docs/decisions/0002-提案与本地优先.md`

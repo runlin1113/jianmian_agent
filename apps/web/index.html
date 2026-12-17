@@ -2,9 +2,16 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#14365a" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="简面" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <title>简面 · 简历智能体</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png" />
 <link rel="stylesheet" href="/css/app.css" />
 </head>
 <body data-nav="chat">
@@ -29,7 +36,10 @@
       <span class="plus" aria-hidden="true">＋</span>新对话
     </button>
 
-    <div class="rail-hist" id="historyList" aria-label="对话历史"></div>
+    <div class="rail-history">
+      <label class="history-search"><span class="sr-only">搜索对话</span><input id="historySearch" type="search" placeholder="搜索对话" autocomplete="off" /></label>
+      <div class="rail-hist" id="historyList" aria-label="对话历史"></div>
+    </div>
 
     <button class="rail-me" id="meBtn" type="button">
       <span class="avatar" aria-hidden="true">我</span>
@@ -44,7 +54,9 @@
     <section class="view view-chat" data-page="chat" data-state="empty">
       <div class="chat-scroll" id="chatScroll"></div>
       <div class="chat-bottom">
+          <div class="hero-kicker"><span class="hero-spark" aria-hidden="true">✦</span>简面 · AI 求职工作台</div>
         <h1 class="hero" id="hero">好的简历，只用一面</h1>
+          <p class="hero-subtitle">从经历整理到模拟面试，陪你把求职准备做扎实。</p>
         <form class="composer" id="composer" autocomplete="off">
           <div class="composer-box" id="composerBox">
             <textarea id="composerInput" rows="1" maxlength="4000"
@@ -94,6 +106,7 @@
         <button class="tool" id="undoBtn" type="button" title="撤销（Ctrl+Z）">撤销</button>
         <button class="tool" id="redoBtn" type="button" title="重做（Ctrl+Shift+Z）">重做</button>
         <button class="tool tool-strong" id="printBtn" type="button" title="打印或导出 PDF（Ctrl+P）">打印 / PDF</button>
+        <button class="tool" id="openBrowserBtn" type="button" title="在系统浏览器中打开，打印或导出 PDF 更稳" hidden>浏览器打开</button>
       </header>
 
       <div class="wb-body">
@@ -164,6 +177,7 @@
             <p class="iv-resume-preview" id="ivResumePreview"></p>
             <div class="row-actions">
               <button class="tool" id="ivUseLocalBtn" type="button">用当前简历</button>
+              <button class="tool" id="ivImportResumeBtn" type="button">导入简历文件</button>
               <button class="tool" id="ivTogglePasteBtn" type="button">粘贴一份简历文本</button>
             </div>
             <label class="field" id="ivPasteWrap" hidden>
@@ -293,6 +307,16 @@
           <button class="tool" id="matchBtn" type="button">分析样本匹配度</button>
         </div>
         <div class="result-block" id="jobResult"></div>
+        <section class="market-links" aria-labelledby="marketLinksTitle">
+          <h3 id="marketLinksTitle">就业市场信息入口</h3>
+          <p>打开外部平台查看岗位与政策信息，请以平台发布内容和当地主管部门公告为准。</p>
+          <div class="market-link-grid">
+            <a href="https://www.ncss.cn/" target="_blank" rel="noopener noreferrer">国家大学生就业服务平台 <span>毕业生招聘与就业服务</span></a>
+            <a href="https://job.mohrss.gov.cn/" target="_blank" rel="noopener noreferrer">中国公共招聘网 <span>公共就业招聘服务</span></a>
+            <a href="https://www.zhaopin.com/" target="_blank" rel="noopener noreferrer">智联招聘 <span>社会招聘信息</span></a>
+            <a href="https://www.51job.com/" target="_blank" rel="noopener noreferrer">前程无忧 <span>社会招聘信息</span></a>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -303,6 +327,15 @@
           <h2>我的档案</h2>
           <p id="profileNote">候选事实必须由你确认才会保存；服务端只保留会话级临时档案，长期档案在你的浏览器里。</p>
         </header>
+        <label class="field">
+          <span>档案分类</span>
+          <select id="memoryCategory">
+            <option value="">智能识别</option><option value="basic">个人基本信息</option><option value="education">教育经历</option>
+            <option value="project">项目经历</option><option value="internship">实习与实践</option><option value="campus">校园与团队经历</option>
+            <option value="skill">技能与证书</option><option value="growth">个人成长</option><option value="job_preference">求职偏好</option>
+          </select>
+          <span class="hint">按经历类型归档；“个人成长”记录复盘与收获，不推断性格或能力。</span>
+        </label>
         <label class="field">
           <span>从一段话里提取候选事实</span>
           <textarea id="memoryText" rows="3" placeholder="例如：我熟悉 Flask，做过选课系统，想投 Python 后端"></textarea>
@@ -324,6 +357,12 @@
   </main>
 </div>
 
+<div class="onboarding" id="onboarding" hidden role="dialog" aria-modal="true" aria-labelledby="onboardingTitle" aria-describedby="onboardingText">
+  <div class="onboarding-card"><span class="onboarding-step" id="onboardingStep"></span><h2 id="onboardingTitle"></h2><p id="onboardingText" aria-live="polite"></p>
+    <div class="row-actions"><button class="tool" id="onboardingSkip" type="button">跳过引导</button><span class="spacer"></span><button class="agent-btn" id="onboardingNext" type="button">下一步</button></div>
+  </div>
+</div>
+
 <!-- 导入旧简历：从任何页面都能唤起，合并后才写进简历 -->
 <div class="modal" id="importModal" hidden>
   <div class="modal-card">
@@ -337,6 +376,11 @@
       <strong>点击选择或拖入 PDF / DOCX</strong>
       <span id="importLimit">上限 10 MB，PDF 最多 40 页；扫描件会提示需要手动校对</span>
     </label>
+    <details class="manual-import">
+      <summary>图片型 PDF？粘贴可复制或 OCR 识别出的简历文字</summary>
+      <label class="field"><span>文字只用于生成待确认候选</span><textarea id="manualImportText" rows="6" maxlength="20000" placeholder="在本机使用 OCR 或 PDF 阅读器复制文本后粘贴到这里"></textarea></label>
+      <button class="tool" id="manualImportBtn" type="button">解析粘贴的文字</button>
+    </details>
     <p class="import-error" id="importError" hidden></p>
     <div class="meta-line" id="importMeta" hidden></div>
     <div class="candidate-list" id="importCandidates"></div>
@@ -422,10 +466,51 @@
         <span class="muted" id="settingsFoot"></span>
       </div>
     </section>
+
+    <section class="set-group">
+      <div class="set-head">安装到设备</div>
+      <p class="set-hint" id="installHint">
+        手机：浏览器菜单 →「添加到主屏幕」；电脑：地址栏右侧的安装图标或菜单里的「安装应用」。
+        安装后是独立窗口，断网也能打开查看本机简历（AI 功能仍需联网）。
+      </p>
+      <div class="row-actions">
+        <button class="tool" id="installAppBtn" type="button" hidden>一键安装到主屏 / 桌面</button>
+      </div>
+    </section>
   </div>
 </div>
 
+<!-- 移动端（≤1024px）：顶栏 + 底部导航 + 历史抽屉；桌面端由 CSS 隐藏 -->
+<header class="m-top" id="mTop">
+  <button class="m-brand" id="mHomeBtn" type="button" aria-label="回到对话">
+    <span class="logo-mark" aria-hidden="true">简</span><span class="m-brand-text">简面</span>
+  </button>
+  <span class="spacer"></span>
+  <button class="m-tool" id="mHistoryBtn" type="button" aria-label="对话历史">历史</button>
+  <button class="m-tool" id="mNewChatBtn" type="button" aria-label="新对话">＋ 新对话</button>
+  <button class="m-tool" id="mSettingsBtn" type="button" aria-label="个人设置">设置</button>
+</header>
+
+<div class="m-scrim" id="mHistoryScrim" hidden></div>
+<aside class="m-history" id="mHistory" aria-label="对话历史" aria-hidden="true">
+  <div class="m-history-head">
+    <b>对话历史</b>
+    <button class="m-tool" id="mHistoryClose" type="button" aria-label="关闭历史">✕</button>
+  </div>
+  <label class="history-search"><span class="sr-only">搜索对话</span><input id="mHistorySearch" type="search" placeholder="搜索对话" autocomplete="off" /></label>
+  <div class="m-hist" id="mHistoryList"></div>
+</aside>
+
+<nav class="tabbar" id="tabbar" aria-label="主导航">
+  <button class="tab-item" type="button" data-tab="chat">对话</button>
+  <button class="tab-item" type="button" data-tab="interview">面试</button>
+  <button class="tab-item" type="button" data-tab="research">调研</button>
+  <button class="tab-item" type="button" data-tab="workspace">工作台</button>
+  <button class="tab-item" type="button" data-tab="archive">档案</button>
+</nav>
+
 <div class="toast-host" id="toastHost" aria-live="polite"></div>
 <script type="module" src="/js/app.js"></script>
+<script src="/js/pwa.js" defer></script>
 </body>
 </html>
