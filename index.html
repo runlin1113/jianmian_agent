@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>简面 · AI 求职工作台 — 好的简历，只用一面</title>
+<meta name="description" content="简面是一款本地优先的 AI 求职工作台：支持 Windows 桌面版下载，从旧简历导入、对话改写到 A4 排版、岗位 JD 对照与沉浸式模拟面试，每一次修改都先给提案、由你逐项确认。" />
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header" id="top">
+  <div class="header-inner">
+    <a class="brand" href="#top" aria-label="简面 首页">
+      <span class="brand-mark">简</span>
+      <span class="brand-name">简面</span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a href="#features">核心能力</a>
+      <a href="#workflow">工作方式</a>
+      <a href="#shots">真实界面</a>
+      <a href="#download">下载</a>
+      <a href="#principles">边界与安全</a>
+      <a href="#start">快速开始</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <div class="header-actions">
+      <a class="pill-btn dark small" href="assets/download/Jianmian-windows-x64.exe" download>下载桌面版 <span class="badge">Windows</span></a>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-glow hero-glow-a" aria-hidden="true"></div>
+    <div class="hero-glow hero-glow-b" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <p class="hero-eyebrow"><span class="spark-dot" aria-hidden="true">✦</span> AI 求职工作台 · 简历 · 面试 · 调研</p>
+      <h1 class="wordmark">简面<span class="wordmark-dot" aria-hidden="true">.</span></h1>
+      <p class="hero-lead">好的简历，只用一面。</p>
+      <p class="hero-desc">说出你的经历，简面帮你整理成简历；每一次改动先给提案，由你逐项拍板。从旧简历导入、A4 排版到岗位对照与模拟面试，一个工作台走完。</p>
+      <div class="hero-cta">
+        <a class="pill-btn dark large" href="assets/download/Jianmian-windows-x64.exe" download>下载 Windows 桌面版 <span class="badge warm">32.9 MB · 免安装</span></a>
+        <a class="pill-btn light large" href="#shots">先看真实界面</a>
+      </div>
+      <p class="hero-note">Windows 10 / 11 单文件 · 数据只存本机 · 默认真实模型，缺少 Key 时明确提示、不静默降级</p>
+
+      <div class="hero-visual">
+        <div class="hero-visual-glow" aria-hidden="true"></div>
+        <figure class="browser-frame">
+          <div class="browser-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="browser-url">简面桌面端 · 对话与修改提案</span>
+            <span class="browser-tag">真实运行截图</span>
+          </div>
+          <img src="assets/shots/chat-proposal.png" alt="简面对话界面：用户要求把选课系统项目详情写得更专业，右侧给出逐项修改提案，包含修改前后对照与采纳按钮" />
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Stats -->
+  <section class="stats" aria-label="产品关键数字">
+    <div class="stats-inner">
+      <div class="stat"><b>10</b><span>受控工具，白名单调度</span></div>
+      <div class="stat"><b>12</b><span>类档案记忆，按经历归档</span></div>
+      <div class="stat"><b>0</b><span>静默降级，无 Key 直接说明</span></div>
+      <div class="stat"><b>100%</b><span>修改先提案，由你确认</span></div>
+    </div>
+  </section>
+
+  <!-- Capabilities -->
+  <section class="section" id="features">
+    <div class="section-inner">
+      <div class="section-head">
+        <div>
+          <p class="kicker">*核心能力 CAPABILITIES</p>
+          <h2>你的求职好帮手</h2>
+        </div>
+        <p class="section-lead">把任务交给简面：它会先理解你的经历，再从受控工具里选择合适的方式处理，给出可核对、可回退的提案，并把过程与结果都留给你审核。</p>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="核心能力切换">
+        <button class="tab is-active" role="tab" aria-selected="true" aria-controls="panel-chat" id="tab-chat" data-tab="chat">对话整理</button>
+        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-import" id="tab-import" data-tab="import">旧简历导入</button>
+        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-workspace" id="tab-workspace" data-tab="workspace">工作台编辑</button>
+        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-interview" id="tab-interview" data-tab="interview">模拟面试</button>
+        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-research" id="tab-research" data-tab="research">岗位调研</button>
+        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-archive" id="tab-archive" data-tab="archive">我的档案</button>
+      </div>
+
+      <div class="tab-panels">
+
+        <article class="tab-panel is-active" role="tabpanel" id="panel-chat" aria-labelledby="tab-chat" data-panel="chat">
+          <div class="panel-copy">
+            <h3>用自然语言改简历，改什么由你拍板</h3>
+            <p>像和一位耐心的学长说话：把经历讲出来，或者说一句“把选课系统写得更专业”。简面会生成一份修改提案，逐条列出改前、改后与理由，你勾选后才会写入简历。</p>
+            <ul class="ticks">
+              <li><b>提案式修改：</b>基于版本与内容哈希校验，采纳前简历一个字不变；过期提案会被拒绝，不会覆盖新改动。</li>
+              <li><b>事实守卫：</b>改写时拦截新增或删除数字、日期、金额、百分比与专名，不替你编造结果。</li>
+              <li><b>说清边界：</b>遇到越界请求（比如替你投递、给 HR 发邮件）会停下来澄清，而不是硬做。</li>
+            </ul>
+            <p class="panel-meta">对应界面：对话 · 提案卡 · 澄清卡 · 历史搜索与单条删除</p>
+          </div>
+          <figure class="shot-card">
+            <img src="assets/shots/chat-proposal.png" alt="对话界面中的修改提案卡片，展示修改前后对照、理由与采纳按钮" loading="lazy" />
+            <figcaption>真实界面 · 修改提案：改前 / 改后对照，确认后才写入</figcaption>
+          </figure>
+        </article>
+
+        <article class="tab-panel" role="tabpanel" id="panel-import" aria-labelledby="tab-import" data-panel="import" hidden>
+          <div class="panel-copy">
+            <h3>导入旧简历，先校对再合并</h3>
+            <p>支持 PDF / DOCX 上传，也可以直接粘贴可复制的文字。解析结果只进入暂存区：每个候选模块都带可编辑字段与来源文字，你逐条核对、取消不需要的，再合并进当前简历。</p>
+            <ul class="ticks">
+              <li><b>不编造：</b>抽不到的字段保持空白，不用模型补一个“看起来合理”的学校名或时间。</li>
+              <li><b>来源可查：</b>每个候选标注来自原文的哪一段，方便对照原简历逐项核对。</li>
+              <li><b>扫描件诚实提示：</b>图片型 PDF 没有文本层时直接说明解析失败，并引导走手动粘贴路径。</li>
+            </ul>
+            <p class="panel-meta">对应界面：导入弹窗 · 候选校对 · 确认合并 · 手动粘贴替代路径</p>
+          </div>
+          <figure class="shot-card">
+            <img src="assets/shots/import-review.png" alt="导入旧简历弹窗：粘贴文字后生成带来源文字与可编辑字段的候选模块，等待逐条确认" loading="lazy" />
+            <figcaption>真实界面 · 粘贴文字生成的候选模块，逐条校对后再合并</figcaption>
+          </figure>
+        </article>
+
+        <article class="tab-panel" role="tabpanel" id="panel-workspace" aria-labelledby="tab-workspace" data-panel="workspace" hidden>
+          <div class="panel-copy">
+            <h3>像编辑文档一样改简历，左边改右边看</h3>
+            <p>工作台中间是真实的 A4 预览，左侧是模块库与已编辑模块，右侧是字段编辑与“让智能体修改”入口。支持模板、主题、篇幅切换，撤销重做，以及打印 / 导出 PDF。</p>
+            <ul class="ticks">
+              <li><b>A4 分页：</b>长文本自动分页，不丢字、不重复、不乱序；页数与溢出会实时提示。</li>
+              <li><b>模块化：</b>基本信息、教育、项目、实习、技能、荣誉、自我评价等模块自由增删排序。</li>
+              <li><b>现场求助：</b>在右侧选中某一段直接说“写得更专业，突出我负责的部分”，修改仍会回到对话以提案确认。</li>
+            </ul>
+            <p class="panel-meta">对应界面：工作台 · A4 预览 · 字段编辑 · 让智能体修改</p>
+          </div>
+          <figure class="shot-card">
+            <img src="assets/shots/workspace.png" alt="简历工作台：中间是 A4 简历预览，左侧为模块库与已编辑模块，右侧为字段编辑与智能体修改入口" loading="lazy" />
+            <figcaption>真实界面 · 工作台：A4 预览 + 模块库 + 字段编辑</figcaption>
+          </figure>
+        </article>
+
+        <article class="tab-panel" role="tabpanel" id="panel-interview" aria-labelledby="tab-interview" data-panel="interview" hidden>
+          <div class="panel-copy">
+            <h3>沉浸式模拟面试，只提问，不喂答案</h3>
+            <p>先选好这一场用哪份简历、投哪家公司哪个岗位、JD 要什么、你想让人记住什么。进入面试间后全屏沉浸，面试官围绕简历与岗位追问，记住你说过的具体内容并在后续回引。</p>
+            <ul class="ticks">
+              <li><b>基于上下文的追问：</b>提示词会拼入公司、岗位、JD、简历原文片段、你的特点、历史回答与记忆摘要。</li>
+              <li><b>面试后复盘：</b>结束后给出复盘报告，并可把值得保留的回答回写成简历修改提案。</li>
+              <li><b>可选音视频：</b>不开启摄像头与麦克风也能只用文字完成面试；Esc 可随时离开面试间。</li>
+            </ul>
+            <p class="panel-meta">对应界面：面试准备 · 全屏面试间 · 复盘报告 · 回写提案</p>
+          </div>
+          <figure class="shot-card dark">
+            <img src="assets/shots/interview-room.png" alt="全屏沉浸式模拟面试界面：深色面试间中显示面试官提问与回答输入框" loading="lazy" />
+            <figcaption>真实界面 · 沉浸式面试间：只保留面试核心交互</figcaption>
+          </figure>
+        </article>
+
+        <article class="tab-panel" role="tabpanel" id="panel-research" aria-labelledby="tab-research" data-panel="research" hidden>
+          <div class="panel-copy">
+            <h3>对着真实 JD，逐条看对得上什么、缺什么</h3>
+            <p>把招聘启事里的岗位职责与任职要求贴进来，简面会对照当前简历逐条标注：已证实、部分相关或未发现证据，并给出可执行的补充建议，而不是笼统的匹配分数。</p>
+            <ul class="ticks">
+              <li><b>结论只针对这份 JD：</b>不抓取招聘网站、不建立职位库，也不把本地样本说成市场统计。</li>
+              <li><b>证据优先：</b>“已证实”必须能落到简历原文；“未发现证据”只说明简历没写到，不代表你不具备。</li>
+              <li><b>官方入口：</b>调研页提供国家大学生就业服务平台、中国公共招聘网等外部入口，信息以平台与主管部门发布为准。</li>
+            </ul>
+            <p class="panel-meta">对应界面：JD 对照 · 本地样本分析 · 就业市场信息入口</p>
+          </div>
+          <figure class="shot-card">
+            <img src="assets/shots/research-jd.png" alt="岗位调研界面：粘贴 JD 后显示 7 条要求、1 条已有证据、3 条部分相关、3 条未发现证据，并逐条给出建议" loading="lazy" />
+            <figcaption>真实界面 · JD 逐条对照：已有证据 / 部分相关 / 未发现证据</figcaption>
+          </figure>
+        </article>
+
+        <article class="tab-panel" role="tabpanel" id="panel-archive" aria-labelledby="tab-archive" data-panel="archive" hidden>
+          <div class="panel-copy">
+            <h3>让简历越写越懂你，但记忆由你掌控</h3>
+            <p>从一段话里提取候选事实，按经历类型归档；只有你确认后才保存。已确认事实可以更正、可以忘记，也可以导出 JSON 备份或从备份恢复。</p>
+            <ul class="ticks">
+              <li><b>12 类分类：</b>基本信息、教育、项目、实习、校园与团队、技能与证书、求职偏好、个人成长等，兼容旧版记忆类型与备份。</li>
+              <li><b>候选必须确认：</b>没被确认的候选不会进入后续上下文；“个人成长”只记录复盘与收获，不推断性格或能力。</li>
+              <li><b>长期档案在本地：</b>服务端只保留会话级临时镜像，长期档案存在你的浏览器里。</li>
+            </ul>
+            <p class="panel-meta">对应界面：档案分类 · 候选提取 · 已确认事实 · 导出 / 恢复</p>
+          </div>
+          <figure class="shot-card">
+            <img src="assets/shots/archive.png" alt="我的档案界面：按分类提取候选事实，展示已确认事实列表与更正、忘记操作" loading="lazy" />
+            <figcaption>真实界面 · 我的档案：候选确认后才保存，可更正、可忘记</figcaption>
+          </figure>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- Workflow -->
+  <section class="section section-soft" id="workflow">
+    <div class="section-inner">
+      <div class="section-head">
+        <div>
+          <p class="kicker">*工作方式 HOW IT WORKS</p>
+          <h2>四步，把经历变成一份能投的简历</h2>
+        </div>
+        <p class="section-lead">简面不替你一键生成一份“看起来很厉害”的简历，而是把每一步都拆开给你看，让你始终知道改了什么、为什么改、要不要采纳。</p>
+      </div>
+      <ol class="steps">
+        <li class="step-card">
+          <span class="step-no">01</span>
+          <h3>说出经历，或导入旧简历</h3>
+          <p>在对话里讲一段项目，或上传 PDF / DOCX、粘贴文字。第一次打开会有 5 步可跳过的新手引导，告诉你每个区域是做什么的。</p>
+        </li>
+        <li class="step-card">
+          <span class="step-no">02</span>
+          <h3>逐条核对候选</h3>
+          <p>导入解析出的模块进入暂存区，带来源文字与可编辑字段。缺失的字段保持空白，你确认的才合并进简历。</p>
+        </li>
+        <li class="step-card">
+          <span class="step-no">03</span>
+          <h3>在提案里拍板</h3>
+          <p>智能体给出修改提案：改前、改后、理由一目了然。采纳后版本号递增，未点名的模块保持不动；不采纳就什么都不变。</p>
+        </li>
+        <li class="step-card">
+          <span class="step-no">04</span>
+          <h3>去面试，再回来改</h3>
+          <p>用当前简历开一场模拟面试，结束后看复盘；值得保留的回答可以回写成简历修改提案，再回到对话与工作台打磨。</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- Real screenshots gallery -->
+  <section class="section" id="shots">
+    <div class="section-inner">
+      <div class="section-head">
+        <div>
+          <p class="kicker">*真实界面 REAL SCREENS</p>
+          <h2>每一张图，都是真实运行的画面</h2>
+        </div>
+        <p class="section-lead">以下截图均由无头 Chrome 驱动真实页面截取，使用内置演示简历（张三）与本地演示数据，不包含任何真实用户信息。点击任意图片可放大查看。</p>
+      </div>
+      <div class="gallery">
+        <button class="gallery-item wide" type="button" data-full="assets/shots/onboarding.png" data-caption="首次打开 · 5 步新手引导，可跳过，支持 Esc 关闭与键盘焦点循环">
+          <img src="assets/shots/onboarding.png" alt="首次打开时的 5 步新手引导弹窗" loading="lazy" />
+          <span class="gallery-cap"><b>新手引导</b><span>5 步引导 · 可跳过 · Esc 关闭</span></span>
+        </button>
+        <button class="gallery-item wide" type="button" data-full="assets/shots/workspace.png" data-caption="工作台 · A4 简历预览、模块库、字段编辑与让智能体修改">
+          <img src="assets/shots/workspace.png" alt="简历工作台 A4 预览界面" loading="lazy" />
+          <span class="gallery-cap"><b>工作台</b><span>A4 预览 · 模块库 · 字段编辑</span></span>
+        </button>
+        <button class="gallery-item" type="button" data-full="assets/shots/import-review.png" data-caption="导入旧简历 · 粘贴文字生成候选，逐条校对后合并">
+          <img src="assets/shots/import-review.png" alt="导入旧简历的候选校对弹窗" loading="lazy" />
+          <span class="gallery-cap"><b>导入校对</b><span>来源文字 · 可编辑字段 · 确认合并</span></span>
+        </button>
+        <button class="gallery-item" type="button" data-full="assets/shots/research-jd.png" data-caption="岗位调研 · 对照真实 JD 逐条标注证据与缺口">
+          <img src="assets/shots/research-jd.png" alt="岗位调研 JD 对照结果" loading="lazy" />
+          <span class="gallery-cap"><b>JD 对照</b><span>已有证据 · 部分相关 · 未发现证据</span></span>
+        </button>
+        <button class="gallery-item" type="button" data-full="assets/shots/archive.png" data-caption="我的档案 · 候选事实确认、更正、忘记与 JSON 备份">
+          <img src="assets/shots/archive.png" alt="我的档案页面" loading="lazy" />
+          <span class="gallery-cap"><b>我的档案</b><span>12 类归档 · 候选确认 · 可更正可忘记</span></span>
+        </button>
+        <button class="gallery-item dark" type="button" data-full="assets/shots/interview-room.png" data-caption="模拟面试 · 全屏沉浸面试间，只提问不提示答案">
+          <img src="assets/shots/interview-room.png" alt="沉浸式模拟面试间" loading="lazy" />
+          <span class="gallery-cap"><b>模拟面试</b><span>全屏沉浸 · 上下文追问 · 复盘回写</span></span>
+        </button>
+        <button class="gallery-item phone" type="button" data-full="assets/shots/mobile-workspace.png" data-caption="移动端 390px · 工作台模块库、A4 预览与缩放控制">
+          <img src="assets/shots/mobile-workspace.png" alt="移动端 390px 宽度的工作台：模块库与 A4 简历预览" loading="lazy" />
+          <span class="gallery-cap"><b>移动端</b><span>390px 响应式适配</span></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Principles & safety -->
+  <section class="section section-soft" id="principles">
+    <div class="section-inner">
+      <div class="section-head">
+        <div>
+          <p class="kicker">*边界与安全 PRINCIPLES &amp; SAFETY</p>
+          <h2>能做什么，不能做什么，都写清楚</h2>
+        </div>
+        <p class="section-lead">求职材料关系到真实经历与个人隐私。简面把“不编造、不静默降级、不越权、可回退”做成产品机制，而不是一句口号。</p>
+      </div>
+      <div class="principle-grid">
+        <article class="principle-card">
+          <span class="principle-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3l7 3v5c0 4.4-2.9 8.3-7 9.5C7.9 19.3 5 15.4 5 11V6l7-3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12l2.1 2.1L15.3 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <h3>提案式修改，随时可回退</h3>
+          <p>所有 AI 修改先以提案出现：绑定基础版本与内容哈希，原子应用；采纳后版本递增，未提及的模块保持不变。过期提案会被拒绝，终态 run 的决策返回 409，不会重复写入。</p>
+        </article>
+        <article class="principle-card">
+          <span class="principle-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 7h16M4 12h10M4 17h7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="18" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+          </span>
+          <h3>事实守卫，不替你编数字</h3>
+          <p>字段级守卫会拦截新增或删除的数字、日期、金额、百分比与专名；改写只能调整表达，不能凭空制造结果。模型若试图注入新事实，运行会失败并拒绝采纳。</p>
+        </article>
+        <article class="principle-card">
+          <span class="principle-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22"><rect x="5" y="10" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V8a4 4 0 118 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="15" r="1.3" fill="currentColor"/></svg>
+          </span>
+          <h3>本地优先，密钥不落盘</h3>
+          <p>草稿与长期档案保存在此浏览器（localStorage）；自带 Key 只存在页面内存，随请求头传给服务端，服务端不落盘、不写日志、不回显；服务端仅保留会话级临时档案镜像。</p>
+        </article>
+        <article class="principle-card">
+          <span class="principle-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+          </span>
+          <h3>不静默降级，错误说得明白</h3>
+          <p>默认使用真实模型（DeepSeek）。未配置服务端 Key 时返回 503 并提示缺少 Key；供应商异常返回可理解的错误且不泄露内部信息。只有显式设置 <code>JIANMIAN_MODEL_PROVIDER=mock</code> 才启用离线确定性模式，且界面与启动日志都会注明。</p>
+        </article>
+      </div>
+      <div class="safety-strip">
+        <p><b>诚实说明：</b>扫描件 PDF 没有文本层时，简面不会假装 OCR 成功，而是明确提示解析失败并给出手动粘贴路径；岗位调研只分析你贴的那份 JD 与当前简历，不抓取招聘网站，也不把本地样本说成市场统计；面试官只提问，不提示答案。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Get started -->
+  <section class="section" id="start">
+    <div class="section-inner">
+      <div class="start-grid">
+        <div class="start-copy">
+          <p class="kicker">*快速开始 GET STARTED</p>
+          <h2>现在就开始，把下一份简历改扎实</h2>
+          <p class="section-lead left">项目是一个模块化单体：FastAPI 后端 + 原生 ES Modules 前端，无需前端构建步骤。普通使用直接下载上面的 Windows 桌面版；需要部署成网页服务或二次开发时，按下面的命令从零启动。</p>
+          <ul class="start-list">
+            <li><span class="start-mark">1</span><div><b>直接体验</b><p>下载并运行 <a href="assets/download/Jianmian-windows-x64.exe" download>Windows 桌面版</a>，打开后点击「看一份示例」可载入内置演示简历；也可以按右侧命令启动本地服务。</p></div></li>
+            <li><span class="start-mark">2</span><div><b>配置模型</b><p>在「个人设置」填入自带 Key（仅存页面内存），或通过环境变量 <code>JIANMIAN_OWNER_KEY</code> 注入服务端 Key。未配置时智能体与面试会明确提示缺少 Key。</p></div></li>
+            <li><span class="start-mark">3</span><div><b>离线验收</b><p>设置 <code>JIANMIAN_MODEL_PROVIDER=mock</code> 可显式启用离线确定性模式，用于跑通全链路与自动化测试；该模式不代表真实模型回答质量。</p></div></li>
+          </ul>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-head">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div class="term-tabs" role="tablist" aria-label="命令行系统">
+              <button class="term-tab is-active" type="button" role="tab" aria-selected="true" data-shell="posix">macOS / Linux</button>
+              <button class="term-tab" type="button" role="tab" aria-selected="false" data-shell="powershell">Windows PowerShell</button>
+            </div>
+            <button class="copy-btn" id="copyCmd" type="button">复制命令</button>
+          </div>
+          <pre class="terminal-body" id="cmdBox"><code>python -m pip install -r requirements.txt
+python run.py
+
+# 打开 http://127.0.0.1:8000/
+
+# 离线验收档（显式启用，不代表真实模型）
+JIANMIAN_MODEL_PROVIDER=mock python run.py</code></pre>
+          <div class="terminal-foot">
+            <span>默认端口 8000 · 默认模型 DeepSeek</span>
+            <span id="copyHint" role="status"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Download -->
+  <section class="section section-soft" id="download">
+    <div class="section-inner">
+      <div class="start-grid">
+        <div class="start-copy">
+          <p class="kicker">*下载桌面版 DOWNLOAD</p>
+          <h2>下载桌面版，双击即用</h2>
+          <p class="section-lead left">Windows 单文件绿色版：内置本地服务与全部界面，双击后打开独立窗口，不需要安装 Python，也不需要敲命令。数据只保存在本机 <code>%LOCALAPPDATA%\Jianmian</code>。</p>
+          <ul class="start-list">
+            <li><span class="start-mark">1</span><div><b>下载并运行</b><p>下载 <code>Jianmian-windows-x64.exe</code>（32.9 MB），双击启动。首次运行若出现 SmartScreen「未知发布者」提示，点「更多信息 → 仍要运行」。</p></div></li>
+            <li><span class="start-mark">2</span><div><b>配置模型</b><p>在「个人设置」填入自带 Key（仅存页面内存），或让本机运行 Ollama 等本地模型；未配置时对话与面试会明确提示缺少 Key，不会静默降级。</p></div></li>
+            <li><span class="start-mark">3</span><div><b>也可以从源码运行</b><p>需要 Web 服务或二次开发时，按上方<a href="#start">快速开始</a>用 <code>python run.py</code> 启动，功能与桌面端一致。</p></div></li>
+          </ul>
+        </div>
+        <div class="download-card">
+          <div class="download-head">
+            <span class="dl-icon" aria-hidden="true">简</span>
+            <div class="dl-title"><b>简面 · 简历智能体</b><span>Windows 桌面版 · v0.1.0</span></div>
+            <span class="badge">最新</span>
+          </div>
+          <dl class="download-meta">
+            <div><dt>平台</dt><dd>Windows 10 / 11 · x64</dd></div>
+            <div><dt>文件</dt><dd>Jianmian-windows-x64.exe</dd></div>
+            <div><dt>大小</dt><dd>32.9 MB · 单文件免安装</dd></div>
+            <div><dt>数据</dt><dd>只存本机，卸载时删除数据目录即可清理</dd></div>
+          </dl>
+          <a class="pill-btn dark large download-btn" href="assets/download/Jianmian-windows-x64.exe" download>下载 Windows 桌面版 <span class="badge warm">exe</span></a>
+          <p class="download-sha">SHA-256 校验值<br /><code>74dddec1b5561a53b3d7c7f8f9b280c5f4dae209d358e5a2666f85534bca085a</code></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="section" id="faq">
+    <div class="section-inner">
+      <div class="section-head">
+        <div>
+          <p class="kicker">*常见问题 FAQ</p>
+          <h2>你可能想先知道的几件事</h2>
+        </div>
+        <p class="section-lead">更多技术细节与部署说明见仓库中的 README、<code>docs/上线运行手册.md</code> 与 <code>docs/产品介绍.md</code>。</p>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>需要自己准备 API Key 吗？</summary>
+          <p>看部署方式：服务端可通过环境变量 <code>JIANMIAN_OWNER_KEY</code> 配置统一 Key；如果服务端没有配置，你可以在「个人设置」里打开「用我自己的 Key」并选择厂商、填写 Key。Key 只保存在当前页面内存里，刷新即清空，不会写入磁盘或日志。不配置 Key 时，依赖模型的对话与面试会明确提示缺少 Key，而不会悄悄切到 mock。</p>
+        </details>
+        <details class="faq-item">
+          <summary>我的简历和档案数据存在哪里？</summary>
+          <p>草稿、对话历史与长期档案默认保存在你当前浏览器的 localStorage 里；服务端只保留会话级临时档案镜像。你可以在「个人设置」里导出 JSON 备份、从 JSON 恢复，或清空本地数据。AI 功能会把与本次任务相关的内容发送到服务端与你选择的模型厂商。</p>
+        </details>
+        <details class="faq-item">
+          <summary>扫描件 PDF 能直接导入吗？</summary>
+          <p>当前版本不做 OCR：图片型 PDF 没有文本层时，接口会如实返回解析失败并提示走手动路径——把可复制或在本机 OCR 识别出的文字粘贴进导入弹窗，再逐条校对候选并确认合并。普通文本型 PDF 与 DOCX 可直接上传解析，上限 10 MB、PDF 最多 40 页。</p>
+        </details>
+        <details class="faq-item">
+          <summary>AI 会不会把我的简历改坏？</summary>
+          <p>不会直接改。所有修改先以提案呈现，包含改前 / 改后 / 理由，你勾选并确认后才原子应用；采纳前简历保持不变。字段级事实守卫会拦截新增或删除数字、日期、金额、百分比与专名。你还可以在采纳前拒绝整份提案，或用撤销 / 重做回退编辑。</p>
+        </details>
+        <details class="faq-item">
+          <summary>模拟面试会提示我怎么回答吗？</summary>
+          <p>不会。面试官只提问、不提示答案；它会记住你说过的具体内容，并在后续问题里回引。面试前需要显式选择这一场用哪份简历（当前简历、导入文件或粘贴文本）。结束后生成复盘报告，你可以把值得保留的回答回写成简历修改提案。</p>
+        </details>
+        <details class="faq-item">
+          <summary>桌面版和从源码运行有什么区别？</summary>
+          <p>功能是同一套代码。桌面版把本地服务、前端界面与运行环境打成单个 exe，双击即用，数据保存在本机 <code>%LOCALAPPDATA%\Jianmian</code>；独立窗口由系统自带的 Edge（或 Chrome）以无地址栏模式打开，打印与导出 PDF 和浏览器一致。需要部署成网页服务、多人访问或二次开发时，再从源码运行或部署容器。</p>
+        </details>
+        <details class="faq-item">
+          <summary>支持哪些模型？如何切换到离线模式？</summary>
+          <p>默认使用 DeepSeek（<code>deepseek-chat</code>），也支持在「个人设置」里自带 Key 接入多家厂商的模型。离线验收或自动化测试时，显式设置环境变量 <code>JIANMIAN_MODEL_PROVIDER=mock</code> 启动即可；启动日志与界面都会标注当前是离线确定性模式。</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Closing CTA -->
+  <section class="closing">
+    <div class="closing-inner">
+      <p class="kicker">*免费开始 · 本地优先 GET STARTED</p>
+      <h2>好的简历，只用一面。</h2>
+      <p>说出你的经历，剩下的交给提案与你的判断。</p>
+      <div class="hero-cta center">
+        <a class="pill-btn dark large" href="assets/download/Jianmian-windows-x64.exe" download>下载 Windows 桌面版 <span class="badge warm">32.9 MB</span></a>
+        <a class="pill-btn light large" href="#features">再看一遍核心能力</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href="#top"><span class="brand-mark">简</span><span class="brand-name">简面</span></a>
+      <p>简面 · AI 求职工作台<br />模块化单体 · 本地优先 · 提案式修改</p>
+    </div>
+    <div class="footer-cols">
+      <div>
+        <b>产品</b>
+        <a href="#features">核心能力</a>
+        <a href="#workflow">工作方式</a>
+        <a href="#shots">真实界面</a>
+      </div>
+      <div>
+        <b>文档</b>
+        <a href="https://github.com/runlin1113/jianmian_agent" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a href="https://github.com/runlin1113/jianmian_agent#readme" target="_blank" rel="noopener">README 与运行说明</a>
+        <a href="#principles">边界与安全</a>
+        <a href="#start">快速开始</a>
+        <a href="#faq">常见问题</a>
+      </div>
+      <div>
+        <b>入口</b>
+        <a href="assets/download/Jianmian-windows-x64.exe" download>下载 Windows 桌面版</a>
+        <a href="assets/download/SHA256.txt" target="_blank" rel="noopener">SHA-256 校验文件</a>
+        <a href="#top">回到顶部</a>
+      </div>
+    </div>
+  </div>
+  <div class="footer-base">
+    <span>© 2026 简面智能体 · 课程项目演示</span>
+    <span>页面截图来自真实运行界面，示例简历为内置演示数据（张三），不代表真实用户。</span>
+  </div>
+</footer>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="查看大图">
+  <button class="lightbox-close" id="lightboxClose" type="button" aria-label="关闭大图">✕</button>
+  <figure class="lightbox-figure">
+    <img id="lightboxImg" src="" alt="" />
+    <figcaption id="lightboxCap"></figcaption>
+  </figure>
+</div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
