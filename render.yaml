@@ -1,0 +1,35 @@
+# Render Blueprint：在 Render 控制台选择 New → Blueprint，指向本仓库即可。
+# 免费档（plan: free）不提供持久磁盘：预算库写在容器临时盘，重启/休眠后会清零。
+# 需要保留预算与岗位库时，把 plan 改为 starter 并取消下面 disk 的注释。
+services:
+  - type: web
+    name: jianmian
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /readyz
+    autoDeploy: true
+    # plan: starter
+    # disk:
+    #   name: jianmian-data
+    #   mountPath: /var/lib/jianmian
+    #   sizeGB: 1
+    envVars:
+      - key: JIANMIAN_ENV
+        value: prod
+      - key: JIANMIAN_SESSION_SECRET
+        generateValue: true
+      - key: JIANMIAN_METRICS_TOKEN
+        generateValue: true
+      # 服务端模型密钥：创建 Blueprint 时由 Render 提示填写，不落仓库。
+      # 留空也能启动，此时模型操作明确返回 503，用户可在「个人设置」填自带 Key。
+      - key: JIANMIAN_OWNER_KEY
+        sync: false
+      # Render 反向代理所在内网；若限流表现异常，可按实际来源调整或留空。
+      - key: JIANMIAN_TRUSTED_PROXIES
+        value: 10.0.0.0/8
+      - key: JIANMIAN_DAILY_TOKENS
+        value: "60000"
+      - key: JIANMIAN_GLOBAL_DAILY_TOKENS
+        value: "200000"

@@ -1,0 +1,6 @@
+# Caddy 反代：自动申请并续期 Let's Encrypt 证书，HTTP 自动跳转 HTTPS。
+# DOMAIN 由 docker-compose.yml 从 .env 注入，例如 resume.example.com。
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:8000
+}

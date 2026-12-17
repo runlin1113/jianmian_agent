@@ -1,0 +1,45 @@
+# 国内云服务器一键部署：Docker Compose 起应用 + Caddy 自动申请 HTTPS。
+# 用法见 docs/上线运行手册.md「部署到公网」：
+#   cp deploy/.env.production.example .env   # 填好 DOMAIN 与随机密钥
+#   docker compose up -d --build
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8000"
+      JIANMIAN_ENV: prod
+      JIANMIAN_DEBUG: "0"
+      WEB_CONCURRENCY: "1"
+      JIANMIAN_ALLOW_LOCAL_MODEL: "0"
+      JIANMIAN_BUDGET_DB: /var/lib/jianmian/budget.sqlite3
+      JIANMIAN_JOB_DB: /var/lib/jianmian/jobs.sqlite3
+      # 只信任同机 Caddy 所在的 Docker 内网段
+      JIANMIAN_TRUSTED_PROXIES: 172.16.0.0/12
+    volumes:
+      - jianmian-data:/var/lib/jianmian
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN:?请在 .env 中设置 DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  jianmian-data:
+  caddy-data:
+  caddy-config:

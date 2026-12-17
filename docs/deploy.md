@@ -1,5 +1,8 @@
 # 部署与演示
 
+> 更新：生产部署步骤、环境变量与验收清单以 [`docs/上线运行手册.md`](上线运行手册.md) 的「部署到公网」为准；
+> 仓库已提供 `render.yaml`、`railway.json`、`docker-compose.yml` 与 `deploy/Caddyfile`。本文保留本地演示与历史说明。
+
 三种跑法，**同一份代码**，只改环境变量。本文只描述怎么把这份工程跑起来；
 架构取舍见 `docs/decisions/`，安全边界见 README 第 6 节。
 

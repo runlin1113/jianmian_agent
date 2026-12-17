@@ -155,6 +155,16 @@ JIANMIAN_CUSTOM_HOSTS="gateway.example.com"   # 可选，额外收紧
 常用变量：`JIANMIAN_RATE_PER_MIN`、`JIANMIAN_DAILY_TOKENS`、`JIANMIAN_RUN_TTL`、
 `JIANMIAN_MAX_TOOL_CALLS`、`JIANMIAN_WEB_SEARCH`。全部集中在 `jianmian/config.py`。
 
+### 部署到公网
+
+- 产品展示页（GitHub Pages）：<https://runlin1113.github.io/jianmian_agent/>
+- 产品本体是单容器 FastAPI，四条路线共用同一份 `Dockerfile`：
+  - **Render**：根目录 `render.yaml`（Blueprint，Docker + `/readyz` 健康检查）
+  - **Railway**：`railway.json` + `Dockerfile`，控制台加 Volume 挂 `/var/lib/jianmian`
+  - **Zeabur**：自动识别 `Dockerfile`，控制台加变量与 Volume
+  - **国内云服务器**：`docker-compose.yml` + `deploy/Caddyfile`（Caddy 自动 HTTPS）
+- 环境变量模板：`deploy/.env.production.example`；逐步操作、验收清单与已知边界见 [`docs/上线运行手册.md`](docs/上线运行手册.md)。
+
 ---
 
 ## 3. 目录与分层
