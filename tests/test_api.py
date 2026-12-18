@@ -69,6 +69,39 @@ def test_foreign_origin_rejected(client, csrf, empty_doc):
     assert response.json()["error"]["code"] == "origin_rejected"
 
 
+def test_public_origin_accepted_behind_host_rewriting_proxy(settings, empty_doc):
+    """反向代理重写 Host 时，显式配置的公开来源放行，其他来源仍拒绝。"""
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    from jianmian.api.app import create_app
+    from jianmian.application.container import build_container
+    from jianmian.application.services import Services
+
+    proxied = replace(settings, public_origin="https://demo.example.com")
+    built = Services.build(build_container(proxied))
+    try:
+        app = create_app(services=built, settings=built.container.settings)
+        with TestClient(app) as proxied_client:
+            csrf = {"x-jm-csrf": proxied_client.get("/api/config").json()["csrfToken"]}
+            accepted = proxied_client.post(
+                "/api/runs",
+                json={"instruction": "测试公开来源", "document": empty_doc},
+                headers={**csrf, "origin": "https://demo.example.com"},
+            )
+            assert accepted.status_code == 202, accepted.text
+            rejected = proxied_client.post(
+                "/api/runs",
+                json={"instruction": "测试其他来源", "document": empty_doc},
+                headers={**csrf, "origin": "https://evil.example.com"},
+            )
+            assert rejected.status_code == 403
+            assert rejected.json()["error"]["code"] == "origin_rejected"
+    finally:
+        built.shutdown()
+
+
 def test_invalid_document_contract_422(client, csrf):
     response = client.post(
         "/api/runs",

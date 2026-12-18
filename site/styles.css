@@ -306,6 +306,7 @@ code {
 }
 .section-head h2,
 .start-copy h2,
+.demo-copy h2,
 .closing h2 {
   margin: 0;
   font-size: clamp(30px, 4vw, 46px);
@@ -321,6 +322,8 @@ code {
   line-height: 1.85;
 }
 .section-lead.left { max-width: 560px; margin: 18px 0 0; }
+.section-lead a, .demo-note a { color: var(--mint-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.demo-copy .section-lead.left { margin: 16px 0 0; }
 
 /* ------------------------------------------------------------ tabs */
 .tabs {
@@ -553,6 +556,31 @@ code {
 .start-list b { font-size: 15px; }
 .start-list p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.8; color: var(--muted); }
 .start-list a { color: var(--mint-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ------------------------------------------------------------ live demo */
+.demo-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
+  gap: 48px;
+  align-items: center;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  padding: 44px;
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+}
+.demo-cta { justify-content: flex-start; margin-top: 28px; }
+.demo-note { text-align: left; margin-top: 14px; max-width: 520px; }
+.demo-shot { margin: 0; }
+@media (max-width: 1040px) {
+  .demo-card { grid-template-columns: 1fr; gap: 32px; padding: 34px 30px; }
+}
+@media (max-width: 520px) {
+  .demo-card { padding: 26px 20px; border-radius: 22px; }
+  .demo-cta .pill-btn { width: 100%; max-width: none; }
+  .header-actions .hide-sm { display: none; }
+}
 
 /* ------------------------------------------------------------ download */
 .download-card {

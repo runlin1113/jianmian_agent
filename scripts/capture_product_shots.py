@@ -22,6 +22,8 @@ import websockets
 
 CHROME = Path(os.getenv("CHROME_BIN", r"C:\Program Files\Google\Chrome\Application\chrome.exe"))
 BASE_URL = os.getenv("JIANMIAN_BASE_URL", "http://127.0.0.1:8766").rstrip("/")
+# 线上体验版链接（带 sharecode）：先访问一次让它种下访问 Cookie，再开始逐页截图/验证
+SHARE_URL = os.getenv("JIANMIAN_SHARE_URL", "").strip()
 OUT_DIR = Path(os.getenv("SHOTS_DIR", str(Path(__file__).resolve().parent.parent / "site" / "assets" / "shots")))
 
 DEMO_IMPORT_TEXT = (
@@ -131,6 +133,9 @@ async def main() -> None:
 
             await call("Page.enable")
             await call("Runtime.enable")
+            if SHARE_URL:
+                await call("Page.navigate", {"url": SHARE_URL})
+                await asyncio.sleep(1.6)
 
             # 1. Onboarding (fresh browser profile, no stored flag)
             await viewport(1440, 900)

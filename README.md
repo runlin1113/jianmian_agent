@@ -10,6 +10,7 @@ AI 只产出**提案**，是否写入由你确认；数字与日期这类硬事�
 - 测试：277 个用例通过（1 跳过），`pytest` 全绿（含端到端主链路 TC-001、约束回归、多厂商接入 `test_model_providers.py`、走查回归 `test_regressions.py`、JD 对齐与面试回写、导入校对 `test_import_review.py`、自然语言工具 `test_natural_language_tools.py`、面试体验 `test_interview_experience.py`、三轮 query 闭环 `test_resume_query_acceptance.py`）；真实浏览器端到端 35 个检查点见 `_build/e2e_full.py`
 
 > 产品展示页（含真实界面截图）：[`site/index.html`](site/index.html) · 完整产品文档：[`docs/产品介绍.md`](docs/产品介绍.md)
+> 在线体验版（免下载，内置示例模型 Mock）：<https://jianmian-demo.app.workbuddy.host/?sharecode=2GHVMGEXVI>
 
 ---
 
@@ -158,6 +159,7 @@ JIANMIAN_CUSTOM_HOSTS="gateway.example.com"   # 可选，额外收紧
 ### 部署到公网
 
 - 产品展示页（GitHub Pages）：<https://runlin1113.github.io/jianmian_agent/>
+- 在线体验版（mock 演示实例，免下载）：<https://jianmian-demo.app.workbuddy.host/?sharecode=2GHVMGEXVI>；部署包在 `deploy/demo/`，由 `scripts/build_demo_bundle.py` 生成，说明见 `docs/上线运行手册.md`「在线体验版」
 - 产品本体是单容器 FastAPI，四条路线共用同一份 `Dockerfile`：
   - **Render**：根目录 `render.yaml`（Blueprint，Docker + `/readyz` 健康检查）
   - **Railway**：`railway.json` + `Dockerfile`，控制台加 Volume 挂 `/var/lib/jianmian`

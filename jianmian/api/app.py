@@ -78,7 +78,7 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
 
     guards = [
         Depends(make_rate_guard(services.container.limiter)),
-        Depends(make_csrf_guard(services.container.signer, settings.csrf_header)),
+        Depends(make_csrf_guard(services.container.signer, settings.csrf_header, settings.public_origin)),
     ]
     app.include_router(router, prefix="/api", dependencies=guards)
 

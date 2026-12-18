@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>简面 · AI 求职工作台 — 好的简历，只用一面</title>
-<meta name="description" content="简面是一款本地优先的 AI 求职工作台：支持 Windows 桌面版下载，从旧简历导入、对话改写到 A4 排版、岗位 JD 对照与沉浸式模拟面试，每一次修改都先给提案、由你逐项确认。" />
+<meta name="description" content="简面是一款本地优先的 AI 求职工作台：提供免下载的在线体验版与 Windows 桌面版下载，从旧简历导入、对话改写、A4 排版到岗位 JD 对照与沉浸式模拟面试，每一次修改都先给提案、由你逐项确认。" />
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="styles.css" />
 </head>
@@ -20,13 +20,15 @@
       <a href="#features">核心能力</a>
       <a href="#workflow">工作方式</a>
       <a href="#shots">真实界面</a>
+      <a href="#demo">在线体验</a>
       <a href="#download">下载</a>
       <a href="#principles">边界与安全</a>
       <a href="#start">快速开始</a>
       <a href="#faq">常见问题</a>
     </nav>
     <div class="header-actions">
-      <a class="pill-btn dark small" href="assets/download/Jianmian-windows-x64.exe" download>下载桌面版 <span class="badge">Windows</span></a>
+      <a class="pill-btn dark small" href="https://jianmian-demo.app.workbuddy.host/?sharecode=2GHVMGEXVI" target="_blank" rel="noopener">在线体验 <span class="badge">免下载</span></a>
+      <a class="pill-btn light small hide-sm" href="assets/download/Jianmian-windows-x64.exe" download>下载桌面版</a>
     </div>
   </div>
 </header>
@@ -43,10 +45,10 @@
       <p class="hero-lead">好的简历，只用一面。</p>
       <p class="hero-desc">说出你的经历，简面帮你整理成简历；每一次改动先给提案，由你逐项拍板。从旧简历导入、A4 排版到岗位对照与模拟面试，一个工作台走完。</p>
       <div class="hero-cta">
-        <a class="pill-btn dark large" href="assets/download/Jianmian-windows-x64.exe" download>下载 Windows 桌面版 <span class="badge warm">38.4 MB · 免安装</span></a>
-        <a class="pill-btn light large" href="#shots">先看真实界面</a>
+        <a class="pill-btn dark large" href="https://jianmian-demo.app.workbuddy.host/?sharecode=2GHVMGEXVI" target="_blank" rel="noopener">在线体验免下载 <span class="badge">演示版</span></a>
+        <a class="pill-btn light large" href="assets/download/Jianmian-windows-x64.exe" download>下载 Windows 桌面版 <span class="badge warm">38.4 MB</span></a>
       </div>
-      <p class="hero-note">Windows 10 / 11 单文件 · 数据只存本机 · 默认真实模型，缺少 Key 时明确提示、不静默降级</p>
+      <p class="hero-note">在线体验版使用内置示例模型（Mock），不调用真实大模型 · 桌面版单文件免安装，数据只存本机，默认真实模型、缺少 Key 时明确提示</p>
 
       <div class="hero-visual">
         <div class="hero-visual-glow" aria-hidden="true"></div>
@@ -333,7 +335,7 @@
           <h2>现在就开始，把下一份简历改扎实</h2>
           <p class="section-lead left">项目是一个模块化单体：FastAPI 后端 + 原生 ES Modules 前端，无需前端构建步骤。普通使用直接下载上面的 Windows 桌面版；需要部署成网页服务或二次开发时，按下面的命令从零启动。</p>
           <ul class="start-list">
-            <li><span class="start-mark">1</span><div><b>直接体验</b><p>下载并运行 <a href="assets/download/Jianmian-windows-x64.exe" download>Windows 桌面版</a>，打开后点击「看一份示例」可载入内置演示简历；也可以按右侧命令启动本地服务。</p></div></li>
+            <li><span class="start-mark">1</span><div><b>直接体验</b><p>先打开 <a href="https://jianmian-demo.app.workbuddy.host/?sharecode=2GHVMGEXVI" target="_blank" rel="noopener">在线体验版</a>（内置示例模型，免下载），或下载并运行 <a href="assets/download/Jianmian-windows-x64.exe" download>Windows 桌面版</a>；打开后点击「看一份示例」可载入内置演示简历，也可以按右侧命令启动本地服务。</p></div></li>
             <li><span class="start-mark">2</span><div><b>配置模型</b><p>在「个人设置」填入自带 Key（仅存页面内存），或通过环境变量 <code>JIANMIAN_OWNER_KEY</code> 注入服务端 Key。未配置时智能体与面试会明确提示缺少 Key。</p></div></li>
             <li><span class="start-mark">3</span><div><b>离线验收</b><p>设置 <code>JIANMIAN_MODEL_PROVIDER=mock</code> 可显式启用离线确定性模式，用于跑通全链路与自动化测试；该模式不代表真实模型回答质量。</p></div></li>
           </ul>
@@ -363,6 +365,37 @@ JIANMIAN_MODEL_PROVIDER=mock python run.py</code></pre>
     </div>
   </section>
 
+  <!-- Live demo -->
+  <section class="section" id="demo">
+    <div class="section-inner">
+      <div class="demo-card">
+        <div class="demo-copy">
+          <p class="kicker">*在线体验 LIVE DEMO</p>
+          <h2>不想下载？直接在浏览器里试</h2>
+          <p class="section-lead left">在线体验版跑在云端，点开链接就能用完整界面：和示例对话、导入旧简历、逐项看修改提案、进工作台、做一场模拟面试、对照岗位 JD。不用安装任何东西，也不用填 Key。</p>
+          <ul class="start-list">
+            <li><span class="start-mark">1</span><div><b>完整流程可点</b><p>导入 → 提案 → 采纳 → 工作台 → 面试 → 岗位调研 → 档案，与桌面版是同一套前端与后端。</p></div></li>
+            <li><span class="start-mark">2</span><div><b>内置示例模型（Mock）</b><p>演示版不调用真实大模型，回复是确定性的示例内容，用来展示交互与流程，不代表真实模型效果；不需要也不能填写 API Key。</p></div></li>
+            <li><span class="start-mark">3</span><div><b>数据随时可能重置</b><p>演示实例是公开共享的，只保存会话级临时数据，随时可能重启清空；请不要填写真实隐私信息。</p></div></li>
+          </ul>
+          <div class="hero-cta demo-cta">
+            <a class="pill-btn dark large" href="https://jianmian-demo.app.workbuddy.host/?sharecode=2GHVMGEXVI" target="_blank" rel="noopener">打开在线体验 <span class="badge">免下载</span></a>
+            <a class="pill-btn light large" href="assets/download/Jianmian-windows-x64.exe" download>还是下载桌面版</a>
+          </div>
+          <p class="hero-note demo-note">演示实例由云端托管，长时间无人访问后首次打开可能需要几秒唤醒；界面顶部有「在线体验版」提示即为正常进入。</p>
+        </div>
+        <figure class="browser-frame demo-shot">
+          <div class="browser-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="browser-url">在线体验版 · 沉浸式模拟面试室</span>
+            <span class="browser-tag">真实运行截图</span>
+          </div>
+          <img src="assets/shots/interview-room.png" alt="简面在线体验版的模拟面试室：面试官「简」提问，先做个自我介绍吧，底部可输入回答" />
+        </figure>
+      </div>
+    </div>
+  </section>
+
   <!-- Download -->
   <section class="section section-soft" id="download">
     <div class="section-inner">
@@ -370,7 +403,7 @@ JIANMIAN_MODEL_PROVIDER=mock python run.py</code></pre>
         <div class="start-copy">
           <p class="kicker">*下载桌面版 DOWNLOAD</p>
           <h2>下载桌面版，双击即用</h2>
-          <p class="section-lead left">Windows 单文件绿色版：内置本地服务与全部界面，双击后打开独立窗口，不需要安装 Python，也不需要敲命令。数据只保存在本机 <code>%LOCALAPPDATA%\Jianmian</code>。</p>
+          <p class="section-lead left">Windows 单文件绿色版：内置本地服务与全部界面，双击后打开独立窗口，不需要安装 Python，也不需要敲命令。数据只保存在本机 <code>%LOCALAPPDATA%\Jianmian</code>。只想先看看？<a href="#demo">直接打开在线体验版</a>。</p>
           <ul class="start-list">
             <li><span class="start-mark">1</span><div><b>下载并运行</b><p>下载 <code>Jianmian-windows-x64.exe</code>（38.4 MB），双击启动。首次运行若出现 SmartScreen「未知发布者」提示，点「更多信息 → 仍要运行」。</p></div></li>
             <li><span class="start-mark">2</span><div><b>配置模型</b><p>在「个人设置」填入自带 Key（仅存页面内存），或让本机运行 Ollama 等本地模型；未配置时对话与面试会明确提示缺少 Key，不会静默降级。</p></div></li>
@@ -428,6 +461,10 @@ JIANMIAN_MODEL_PROVIDER=mock python run.py</code></pre>
           <p>不会。面试官只提问、不提示答案；它会记住你说过的具体内容，并在后续问题里回引。面试前需要显式选择这一场用哪份简历（当前简历、导入文件或粘贴文本）。结束后生成复盘报告，你可以把值得保留的回答回写成简历修改提案。</p>
         </details>
         <details class="faq-item">
+          <summary>在线体验版和桌面版有什么不同？</summary>
+          <p>在线体验版跑在云端，打开链接即用，但使用的是内置示例模型（Mock）：不会调用真实大模型，也不能填写 API Key，数据只保存在公开演示实例里、随时可能重置，请不要填写真实隐私。桌面版是同一套界面与后端的本地运行形态，默认接真实模型（DeepSeek 或你自带的 Key），数据只保存在你的电脑上。</p>
+        </details>
+        <details class="faq-item">
           <summary>桌面版和从源码运行有什么区别？</summary>
           <p>功能是同一套代码。桌面版把本地服务、前端界面与运行环境打成单个 exe，双击即用，数据保存在本机 <code>%LOCALAPPDATA%\Jianmian</code>；独立窗口由系统自带的 Edge（或 Chrome）以无地址栏模式打开，打印与导出 PDF 和浏览器一致。需要部署成网页服务、多人访问或二次开发时，再从源码运行或部署容器。</p>
         </details>
@@ -446,8 +483,8 @@ JIANMIAN_MODEL_PROVIDER=mock python run.py</code></pre>
       <h2>好的简历，只用一面。</h2>
       <p>说出你的经历，剩下的交给提案与你的判断。</p>
       <div class="hero-cta center">
-        <a class="pill-btn dark large" href="assets/download/Jianmian-windows-x64.exe" download>下载 Windows 桌面版 <span class="badge warm">38.4 MB</span></a>
-        <a class="pill-btn light large" href="#features">再看一遍核心能力</a>
+        <a class="pill-btn dark large" href="https://jianmian-demo.app.workbuddy.host/?sharecode=2GHVMGEXVI" target="_blank" rel="noopener">在线体验免下载</a>
+        <a class="pill-btn light large" href="assets/download/Jianmian-windows-x64.exe" download>下载 Windows 桌面版 <span class="badge warm">38.4 MB</span></a>
       </div>
     </div>
   </section>
@@ -477,6 +514,7 @@ JIANMIAN_MODEL_PROVIDER=mock python run.py</code></pre>
       </div>
       <div>
         <b>入口</b>
+        <a href="https://jianmian-demo.app.workbuddy.host/?sharecode=2GHVMGEXVI" target="_blank" rel="noopener">在线体验（免下载）</a>
         <a href="assets/download/Jianmian-windows-x64.exe" download>下载 Windows 桌面版</a>
         <a href="assets/download/SHA256.txt" target="_blank" rel="noopener">SHA-256 校验文件</a>
         <a href="#top">回到顶部</a>

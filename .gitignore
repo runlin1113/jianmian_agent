@@ -82,3 +82,12 @@ __pycache__/
 .DS_Store
 Thumbs.db
 *.miora
+
+# ------------------------------------------------------------
+# 在线体验包：由 scripts/build_demo_bundle.py 从源码生成
+# （server.py / requirements.txt 是源码，保留入库；其余是生成物）
+# ------------------------------------------------------------
+deploy/demo/jianmian/
+deploy/demo/apps/
+deploy/demo/knowledge/
+deploy/demo/data/

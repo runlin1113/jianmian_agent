@@ -162,6 +162,12 @@ class Settings:
         default_factory=lambda: os.getenv("JIANMIAN_JOB_DB", str(BASE_DIR / "knowledge" / "jobs.sqlite3"))
     )
 
+    #: 对外公开来源（如 https://demo.example.com）。部署在会重写 Host 的反向代理后面时，
+    #: 浏览器发来的 Origin 与后端看到的 Host 不一致，CSRF 来源校验会误拒；显式配置后放行这一来源。
+    public_origin: str = field(
+        default_factory=lambda: os.getenv("JIANMIAN_PUBLIC_ORIGIN", "").strip().rstrip("/")
+    )
+
     # ---- 前端 ----
     web_dir: Path = WEB_DIR
 

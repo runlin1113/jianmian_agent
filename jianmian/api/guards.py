@@ -42,7 +42,7 @@ def make_rate_guard(limiter):
     return guard
 
 
-def make_csrf_guard(signer: SessionSigner, header_name: str):
+def make_csrf_guard(signer: SessionSigner, header_name: str, public_origin: str = ""):
     async def guard(request: Request) -> None:
         if request.method in SAFE_METHODS:
             return
@@ -55,7 +55,7 @@ def make_csrf_guard(signer: SessionSigner, header_name: str):
                 status=403,
             )
         origin = request.headers.get("origin") or request.headers.get("referer")
-        if origin and not _same_origin(origin, request):
+        if origin and not _same_origin(origin, request, public_origin):
             raise errors.DomainError("origin_rejected", "请求来源不被允许", status=403)
 
     return guard
@@ -92,7 +92,7 @@ def client_ip(request: Request) -> str:
     return peer[:45]
 
 
-def _same_origin(origin: str, request: Request) -> bool:
+def _same_origin(origin: str, request: Request, public_origin: str = "") -> bool:
     try:
         parts = urlsplit(origin)
     except ValueError:
@@ -100,4 +100,15 @@ def _same_origin(origin: str, request: Request) -> bool:
     if not parts.netloc:
         return False
     host = request.headers.get("host", "")
-    return parts.netloc.lower() == host.lower()
+    if parts.netloc.lower() == host.lower():
+        return True
+    # 反向代理重写 Host 时，用部署者显式配置的对外来源兜底（不会放行任意来源）
+    if public_origin:
+        allowed = urlsplit(public_origin)
+        if (
+            allowed.netloc
+            and parts.netloc.lower() == allowed.netloc.lower()
+            and parts.scheme.lower() == allowed.scheme.lower()
+        ):
+            return True
+    return False
