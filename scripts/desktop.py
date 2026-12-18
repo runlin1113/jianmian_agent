@@ -86,6 +86,31 @@ def _fatal(message: str, log_path: Path | None = None) -> None:
         print(message, file=sys.stderr)
 
 
+def _ensure_std_streams(data_path: Path) -> None:
+    """窗口模式（PyInstaller console=False）下 sys.stdout/stderr 可能是 None。
+
+    uvicorn 默认日志格式化器初始化时会调用 ``sys.stdout.isatty()``，对 None 调用会抛
+    AttributeError，被 logging.config 包装成
+    ``ValueError: Unable to configure formatter 'default'``。
+    这里把缺失的标准流重定向到数据目录下的 service.log：既不崩溃，也保留排障线索。
+    """
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        stream = open(data_path / "service.log", "a", encoding="utf-8", buffering=1)
+    except OSError:
+        stream = open(os.devnull, "w", encoding="utf-8")
+    if sys.stdout is None:
+        sys.stdout = stream
+    if sys.stderr is None:
+        sys.stderr = stream
+    if sys.stdin is None:
+        try:
+            sys.stdin = open(os.devnull, "r", encoding="utf-8")
+        except OSError:
+            pass
+
+
 def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
@@ -302,15 +327,18 @@ def _open_path(path: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    data_path = data_dir()
+    log_path = data_path / "desktop.log"
+    runtime_path = data_path / "runtime.json"
+
+    # 窗口模式下标准流为 None：必须在 argparse 和 uvicorn 配置日志之前接管。
+    _ensure_std_streams(data_path)
+
     parser = argparse.ArgumentParser(description="简面智能体桌面端")
     parser.add_argument("--browser", action="store_true", help="用系统浏览器代替内置窗口")
     parser.add_argument("--serve-only", action="store_true", help="只启动本地服务，不开窗口")
     parser.add_argument("--port", type=int, default=0, help="固定端口（默认自动挑选空闲端口）")
     args = parser.parse_args(argv)
-
-    data_path = data_dir()
-    log_path = data_path / "desktop.log"
-    runtime_path = data_path / "runtime.json"
 
     lock = _InstanceLock(data_path / "instance.lock")
     if not lock.acquire():
